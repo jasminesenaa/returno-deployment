@@ -12,12 +12,12 @@ window.fetch = async function (url, options = {}) {
         : url.url;
 
     const isBackendRequest = requestUrl.startsWith(
-        "http://https://returno-deployment-production.up.railway.app/api/"
+        "https://returno-deployment-production.up.railway.app/api/"
     );
 
     if (isMutation && isBackendRequest) {
         const csrfResponse = await originalFetch(
-            "http://https://returno-deployment-production.up.railway.app/api/csrf",
+            "https://returno-deployment-production.up.railway.app/api/csrf",
             {
                 method: "GET",
                 credentials: "include"
@@ -115,7 +115,7 @@ async function setupLogout() {
 
       try {
         const response = await fetch(
-          "http://https://returno-deployment-production.up.railway.app/api/login/logout",
+          "https://returno-deployment-production.up.railway.app/api/login/logout",
           {
             method: "POST",
             credentials: "include"
@@ -156,11 +156,11 @@ async function renderDashboardStats() {
 
   try {
     const [itemsResponse, reportsResponse] = await Promise.all([
-        fetch("http://https://returno-deployment-production.up.railway.app/api/items", {
+        fetch("https://returno-deployment-production.up.railway.app/api/items", {
             credentials: "include"
         }),
         fetch(
-            `http://https://returno-deployment-production.up.railway.app/api/items/my-reports?email=${encodeURIComponent(email)}`,
+            `https://returno-deployment-production.up.railway.app/api/items/my-reports?email=${encodeURIComponent(email)}`,
             {
                 credentials: "include"
             }
@@ -187,7 +187,7 @@ async function renderDashboardStats() {
     });
 
     const claimsResponse = await fetch(
-        `http://https://returno-deployment-production.up.railway.app/api/claims/my-claims?email=${encodeURIComponent(email)}`,
+        `https://returno-deployment-production.up.railway.app/api/claims/my-claims?email=${encodeURIComponent(email)}`,
         {
             credentials: "include"
         }
@@ -227,7 +227,7 @@ async function renderRecentActivity() {
 
   try {
     const response = await fetch(
-        `http://https://returno-deployment-production.up.railway.app/api/items/my-reports?email=${encodeURIComponent(email)}`,
+        `https://returno-deployment-production.up.railway.app/api/items/my-reports?email=${encodeURIComponent(email)}`,
         {
             credentials: "include"
         }
@@ -285,7 +285,7 @@ function renderItemCards(container, items) {
       <div class="item-card">
         ${
           item.photoPath
-            ? `<img src="http://https://returno-deployment-production.up.railway.app/api/items/${item.id}/photo"
+            ? `<img src="https://returno-deployment-production.up.railway.app/api/items/${item.id}/photo"
                     alt="${item.name}"
                     class="item-card-photo"
                     style="width:100%; height:180px; object-fit:cover;">`
@@ -334,7 +334,7 @@ async function setupItemListing(fixedType) {
   let allItems = [];
 
   try {
-    const response = await fetch("http://https://returno-deployment-production.up.railway.app/api/items", {
+    const response = await fetch("https://returno-deployment-production.up.railway.app/api/items", {
         credentials: "include"
     });
 
@@ -441,7 +441,7 @@ async function setupItemListing(fixedType) {
 
     try {
       const response = await fetch(
-          `http://https://returno-deployment-production.up.railway.app/api/items/${encodeURIComponent(id)}`,
+          `https://returno-deployment-production.up.railway.app/api/items/${encodeURIComponent(id)}`,
           {
               credentials: "include"
           }
@@ -456,7 +456,7 @@ async function setupItemListing(fixedType) {
       document.title = `${item.itemName} — Returno`;
 
       const photoHTML = item.photoPath
-        ? `<img src="http://https://returno-deployment-production.up.railway.app/api/items/${item.id}/photo"
+        ? `<img src="https://returno-deployment-production.up.railway.app/api/items/${item.id}/photo"
                 alt="${item.itemName}"
                 class="detail-photo"
                 style="width:100%; max-height:300px; object-fit:contain;">`
@@ -530,7 +530,7 @@ async function prefillClaimTarget() {
 
   try {
     const response = await fetch(
-        `http://https://returno-deployment-production.up.railway.app/api/items/${encodeURIComponent(claimId)}`,
+        `https://returno-deployment-production.up.railway.app/api/items/${encodeURIComponent(claimId)}`,
         {
             credentials: "include"
         }
@@ -583,7 +583,7 @@ async function renderMyClaimsTable() {
 
   try {
     const response = await fetch(
-        `http://https://returno-deployment-production.up.railway.app/api/claims/my-claims?email=${encodeURIComponent(email)}`,
+        `https://returno-deployment-production.up.railway.app/api/claims/my-claims?email=${encodeURIComponent(email)}`,
         {
             credentials: "include"
         }
@@ -653,7 +653,7 @@ async function renderNotifications() {
 
   try {
     const response = await fetch(
-        `http://https://returno-deployment-production.up.railway.app/api/notifications?email=${encodeURIComponent(email)}`,
+        `https://returno-deployment-production.up.railway.app/api/notifications?email=${encodeURIComponent(email)}`,
         {
             credentials: "include"
         }
@@ -736,7 +736,7 @@ async function renderProfile() {
 
   try {
     const response = await fetch(
-        `http://https://returno-deployment-production.up.railway.app/api/users/profile?email=${encodeURIComponent(email)}`,
+        `https://returno-deployment-production.up.railway.app/api/users/profile?email=${encodeURIComponent(email)}`,
         {
             credentials: "include"
         }
@@ -794,10 +794,10 @@ async function renderAdminDashboard() {
   try {
     // Fetch actual reports and claims from the backend
     const [reportsResponse, claimsResponse] = await Promise.all([
-        fetch("http://https://returno-deployment-production.up.railway.app/api/items/admin-reports", {
+        fetch("https://returno-deployment-production.up.railway.app/api/items/admin-reports", {
             credentials: "include"
         }),
-        fetch("http://https://returno-deployment-production.up.railway.app/api/claims", {
+        fetch("https://returno-deployment-production.up.railway.app/api/claims", {
             credentials: "include"
         })
     ]);
@@ -932,7 +932,7 @@ async function renderAdminReportsTable() {
   if (!body) return;
 
   try {
-    const response = await fetch("http://https://returno-deployment-production.up.railway.app/api/items/admin-reports", {
+    const response = await fetch("https://returno-deployment-production.up.railway.app/api/items/admin-reports", {
         credentials: "include"
     });
 
@@ -991,7 +991,7 @@ body.onclick = async (e) => {
 
     try {
         const result = await fetch(
-            `http://https://returno-deployment-production.up.railway.app/api/items/${id}/${action}`,
+            `https://returno-deployment-production.up.railway.app/api/items/${id}/${action}`,
             {
                 method: "PUT",
                 credentials: "include"
@@ -1028,7 +1028,7 @@ async function renderAdminClaimsTable() {
     if (!body) return;
 
     try {
-        const response = await fetch("http://https://returno-deployment-production.up.railway.app/api/claims", {
+        const response = await fetch("https://returno-deployment-production.up.railway.app/api/claims", {
             credentials: "include"
         });
 
@@ -1099,7 +1099,7 @@ async function renderAdminClaimsTable() {
 
             try {
                 const result = await fetch(
-                    `http://https://returno-deployment-production.up.railway.app/api/claims/${id}/${action}`,
+                    `https://returno-deployment-production.up.railway.app/api/claims/${id}/${action}`,
                     {
                         method: "PUT",
                         credentials: "include"
@@ -1136,7 +1136,7 @@ async function renderAdminItemsTable() {
     if (!body) return;
 
     try {
-      const response = await fetch("http://https://returno-deployment-production.up.railway.app/api/items", {
+      const response = await fetch("https://returno-deployment-production.up.railway.app/api/items", {
           credentials: "include"
       });
 
@@ -1194,7 +1194,7 @@ async function renderAdminItemsTable() {
 
         try {
           const result = await fetch(
-              `http://https://returno-deployment-production.up.railway.app/api/items/${id}/${action}`,
+              `https://returno-deployment-production.up.railway.app/api/items/${id}/${action}`,
               {
                   method: "PUT",
                   credentials: "include"
@@ -1228,7 +1228,7 @@ async function renderAdminUsersTable() {
     if (!body) return;
 
     try {
-        const response = await fetch("http://https://returno-deployment-production.up.railway.app/api/users", {
+        const response = await fetch("https://returno-deployment-production.up.railway.app/api/users", {
             credentials: "include"
         });
 
@@ -1328,7 +1328,7 @@ async function setupClaimForm() {
   // Get the student's account information
   try {
     const profileResponse = await fetch(
-        `http://https://returno-deployment-production.up.railway.app/api/users/profile?email=${encodeURIComponent(email)}`,
+        `https://returno-deployment-production.up.railway.app/api/users/profile?email=${encodeURIComponent(email)}`,
         {
             credentials: "include"
         }
@@ -1361,7 +1361,7 @@ async function setupClaimForm() {
     }
 
     try {
-      const response = await fetch("http://https://returno-deployment-production.up.railway.app/api/claims", {
+      const response = await fetch("https://returno-deployment-production.up.railway.app/api/claims", {
           method: "POST",
           credentials: "include",
           headers: {
@@ -1429,7 +1429,7 @@ async function setupProfileEdit() {
 
     try {
       const response = await fetch(
-          `http://https://returno-deployment-production.up.railway.app/api/users/profile?email=${encodeURIComponent(currentEmail)}`,
+          `https://returno-deployment-production.up.railway.app/api/users/profile?email=${encodeURIComponent(currentEmail)}`,
           {
               credentials: "include"
           }
@@ -1490,7 +1490,7 @@ async function setupProfileEdit() {
 
     try {
       const response = await fetch(
-          `http://https://returno-deployment-production.up.railway.app/api/users/profile?currentEmail=${encodeURIComponent(currentEmail)}`,
+          `https://returno-deployment-production.up.railway.app/api/users/profile?currentEmail=${encodeURIComponent(currentEmail)}`,
           {
               method: "PUT",
               credentials: "include",
@@ -1579,7 +1579,7 @@ function setupChangePassword() {
 
         try {
             const response = await fetch(
-                `http://https://returno-deployment-production.up.railway.app/api/users/password?email=${encodeURIComponent(email)}`,
+                `https://returno-deployment-production.up.railway.app/api/users/password?email=${encodeURIComponent(email)}`,
                 {
                     method: "PUT",
                     credentials: "include",
