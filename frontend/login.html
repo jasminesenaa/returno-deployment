@@ -44,7 +44,7 @@
       try {
           // Check login credentials
 // Get CSRF token first
-const csrfResponse = await fetch("http://127.0.0.1:8080/api/csrf", {
+const csrfResponse = await fetch("http://https://returno-deployment-production.up.railway.app/api/csrf", {
     credentials: "include"
 });
 
@@ -55,7 +55,7 @@ if (!csrfResponse.ok) {
 const csrfData = await csrfResponse.json();
 
           // Check login credentials
-          const response = await fetch("http://127.0.0.1:8080/api/login", {
+          const response = await fetch("http://https://returno-deployment-production.up.railway.app/api/login", {
               method: "POST",
               credentials: "include",
               headers: {
@@ -73,7 +73,7 @@ const csrfData = await csrfResponse.json();
 
           // Get the user's role
         const profileResponse = await fetch(
-            `http://127.0.0.1:8080/api/users/profile?email=${encodeURIComponent(email)}`,
+            `http://https://returno-deployment-production.up.railway.app/api/users/profile?email=${encodeURIComponent(email)}`,
             {
                 credentials: "include"
             }
