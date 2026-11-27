@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Found Items — Returno</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+<body data-item-type="found">
+  <header class="navbar">
+    <div class="container">
+      <a href="dashboard.html" class="brand"><span class="brand-mark">R</span> Returno</a>
+      <nav>
+        <ul class="nav-links">
+          <li><a href="dashboard.html">Home</a></li>
+          <li><a href="lost-items.html">Lost Items</a></li>
+          <li><a href="found-items.html" class="active">Found Items</a></li>
+          <li><a href="my-reports.html">My Reports</a></li>
+          <li><a href="claims.html">Claims</a></li>
+        </ul>
+      </nav>
+      <div class="nav-right">
+        <a href="notifications.html" class="icon-btn" aria-label="Notifications">🔔<span class="dot"></span></a>
+        <a href="profile.html" class="nav-user">
+          <span class="avatar">MS</span>
+          <span class="nav-user-name">Miguel Santos</span>
+        </a>
+      </div>
+      <button class="nav-toggle" aria-label="Menu"><span></span><span></span><span></span></button>
+    </div>
+  </header>
+
+  <main class="page-main">
+    <div class="container">
+      <div class="page-header">
+        <h1>Found Items</h1>
+        <p>Browse items that have been found and turned in by students or staff.</p>
+      </div>
+
+      <div class="filter-bar">
+        <div class="search-input-wrap">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="search-input" placeholder="Search by item name..." />
+        </div>
+        <select id="category-filter">
+          <option value="all">All Categories</option>
+          <option value="Bags">Bags</option>
+          <option value="Electronics">Electronics</option>
+          <option value="Documents">Documents</option>
+          <option value="Keys">Keys</option>
+          <option value="Personal Items">Personal Items</option>
+          <option value="School Supplies">School Supplies</option>
+        </select>
+        <select id="location-filter">
+          <option value="all">All Locations</option>
+          <option value="Library, 2nd Floor">Library, 2nd Floor</option>
+          <option value="Room 301, Engineering Bldg">Room 301, Engineering Bldg</option>
+          <option value="Canteen">Canteen</option>
+          <option value="Gymnasium">Gymnasium</option>
+          <option value="Parking Area">Parking Area</option>
+          <option value="Computer Laboratory 2">Computer Laboratory 2</option>
+          <option value="Library, 1st Floor">Library, 1st Floor</option>
+          <option value="Room 204">Room 204</option>
+        </select>
+        <input type="date" id="date-filter" />
+      </div>
+
+      <div class="grid grid-4" id="item-grid"></div>
+    </div>
+  </main>
+
+  <script src="js/script.js"></script>
+</body>
+</html>

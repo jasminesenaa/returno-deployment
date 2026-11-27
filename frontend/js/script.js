@@ -1,0 +1,1614 @@
+/* -------------------- CSRF protection -------------------- */
+
+const originalFetch = window.fetch.bind(window);
+
+window.fetch = async function (url, options = {}) {
+    const method = (options.method || "GET").toUpperCase();
+
+    const isMutation = ["POST", "PUT", "PATCH", "DELETE"].includes(method);
+
+    const requestUrl = typeof url === "string"
+        ? url
+        : url.url;
+
+    const isBackendRequest = requestUrl.startsWith(
+        "http://127.0.0.1:8080/api/"
+    );
+
+    if (isMutation && isBackendRequest) {
+        const csrfResponse = await originalFetch(
+            "http://127.0.0.1:8080/api/csrf",
+            {
+                method: "GET",
+                credentials: "include"
+            }
+        );
+
+        if (!csrfResponse.ok) {
+            throw new Error("Unable to obtain CSRF token.");
+        }
+
+        const csrfData = await csrfResponse.json();
+
+        const updatedOptions = {
+            ...options,
+            credentials: "include",
+            headers: new Headers(options.headers || {})
+        };
+
+        updatedOptions.headers.set(
+            "X-XSRF-TOKEN",
+            csrfData.token
+        );
+
+        return originalFetch(url, updatedOptions);
+    }
+
+    return originalFetch(url, options);
+};
+
+/* -------------------- End CSRF protection -------------------- */
+/* -------------------- 2. Small helpers -------------------- */
+
+function statusBadge(status) {
+  const label = status.charAt(0).toUpperCase() + status.slice(1);
+  return `<span class="badge badge-${status}">${label}</span>`;
+}
+
+function typeBadge(type) {
+  const label = type.charAt(0).toUpperCase() + type.slice(1);
+  return `<span class="badge badge-type-${type}">${label}</span>`;
+}
+
+function formatDate(isoDate) {
+  if (!isoDate) return "—";
+
+  const date = new Date(isoDate);
+
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
+
+  const options = {
+    year: "numeric",
+    month: "short",
+    day: "numeric"
+  };
+
+  return date.toLocaleDateString("en-US", options);
+}
+
+// Reads a value from the current page's URL, e.g. item-details.html?id=3
+function getQueryParam(name) {
+  const params = new URLSearchParams(window.location.search);
+  return params.get(name);
+}
+
+// Small helper to only run a function if the element exists on this page.
+function whenPresent(id, callback) {
+  const el = document.getElementById(id);
+  if (el) callback(el);
+}
+
+/* -------------------- 3. Navigation -------------------- */
+
+function setupMobileNav() {
+  const toggle = document.querySelector(".nav-toggle");
+  const navbar = document.querySelector(".navbar");
+  if (!toggle || !navbar) return;
+
+  toggle.addEventListener("click", () => {
+    navbar.classList.toggle("menu-open");
+  });
+}
+
+
+async function setupLogout() {
+  document.querySelectorAll("[data-logout]").forEach((btn) => {
+    btn.addEventListener("click", async (e) => {
+      e.preventDefault();
+
+      const confirmed = confirm("Are you sure you want to log out?");
+      if (!confirmed) return;
+
+      btn.disabled = true;
+
+      try {
+        const response = await fetch(
+          "http://127.0.0.1:8080/api/login/logout",
+          {
+            method: "POST",
+            credentials: "include"
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error("Unable to log out from the server.");
+        }
+
+        // Clear saved login information.
+        localStorage.removeItem("returnoUserEmail");
+        localStorage.removeItem("returnoUserRole");
+
+        // Redirect to the login page.
+        const loginPage = window.location.pathname.includes("/admin/")
+          ? "../login.html"
+          : "login.html";
+
+        window.location.replace(loginPage);
+
+      } catch (error) {
+        console.error("Logout error:", error);
+        alert("Logout failed. Please check your connection and try again.");
+        btn.disabled = false;
+      }
+    });
+  });
+}
+
+
+/* -------------------- 4. Dashboard (student) -------------------- */
+
+async function renderDashboardStats() {
+  const email = localStorage.getItem("returnoUserEmail");
+
+  if (!email) return;
+
+  try {
+    const [itemsResponse, reportsResponse] = await Promise.all([
+        fetch("http://127.0.0.1:8080/api/items", {
+            credentials: "include"
+        }),
+        fetch(
+            `http://127.0.0.1:8080/api/items/my-reports?email=${encodeURIComponent(email)}`,
+            {
+                credentials: "include"
+            }
+        )
+    ]);
+
+    if (!itemsResponse.ok || !reportsResponse.ok) {
+      throw new Error("Unable to load dashboard statistics.");
+    }
+
+    const items = await itemsResponse.json();
+    const myReports = await reportsResponse.json();
+
+    whenPresent("stat-lost", el => {
+      el.textContent = myReports.filter(
+        item => item.reportType === "LOST"
+      ).length;
+    });
+
+    whenPresent("stat-found", el => {
+      el.textContent = myReports.filter(
+        item => item.reportType === "FOUND"
+      ).length;
+    });
+
+    const claimsResponse = await fetch(
+        `http://127.0.0.1:8080/api/claims/my-claims?email=${encodeURIComponent(email)}`,
+        {
+            credentials: "include"
+        }
+    );
+
+    if (!claimsResponse.ok) {
+      throw new Error("Unable to load claims statistics.");
+    }
+
+    const myClaims = await claimsResponse.json();
+
+    whenPresent("stat-claims", el => {
+      el.textContent = myClaims.length;
+    });
+
+  } catch (error) {
+    console.error("Error loading dashboard statistics:", error);
+  }
+}
+
+async function renderRecentActivity() {
+  const container = document.getElementById("recent-activity");
+  if (!container) return;
+
+  const email = localStorage.getItem("returnoUserEmail");
+
+  if (!email) {
+    container.innerHTML = `
+      <tr><td colspan="4">Please log in to view your reports.</td></tr>
+    `;
+    return;
+  }
+
+  container.innerHTML = `
+    <tr><td colspan="4">Loading recent activity...</td></tr>
+  `;
+
+  try {
+    const response = await fetch(
+        `http://127.0.0.1:8080/api/items/my-reports?email=${encodeURIComponent(email)}`,
+        {
+            credentials: "include"
+        }
+    );
+
+    if (!response.ok) {
+      throw new Error("Unable to load recent activity.");
+    }
+
+    const reports = await response.json();
+
+    if (reports.length === 0) {
+      container.innerHTML = `
+        <tr><td colspan="4">You haven't submitted any reports yet.</td></tr>
+      `;
+      return;
+    }
+
+    container.innerHTML = reports
+      .slice(0, 4)
+      .map(report => `
+        <tr>
+          <td>${report.itemName}</td>
+          <td>${typeBadge(report.reportType.toLowerCase())}</td>
+          <td>${formatDate(report.itemDate)}</td>
+          <td>${statusBadge(report.status.toLowerCase())}</td>
+        </tr>
+      `)
+      .join("");
+
+  } catch (error) {
+    console.error("Error loading recent activity:", error);
+
+    container.innerHTML = `
+      <tr><td colspan="4">Unable to load recent activity.</td></tr>
+    `;
+  }
+}
+
+/* -------------------- 5. Lost / Found items listing + filters -------------------- */
+
+function renderItemCards(container, items) {
+  if (items.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <h3>No items found</h3>
+        <p>There are currently no items matching your filters.</p>
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = items
+    .map(
+      (item) => `
+      <div class="item-card">
+        ${
+          item.photoPath
+            ? `<img src="http://127.0.0.1:8080/api/items/${item.id}/photo"
+                    alt="${item.name}"
+                    class="item-card-photo"
+                    style="width:100%; height:180px; object-fit:cover;">`
+            : `<div class="item-card-photo">📦</div>`
+        }
+
+        <div class="item-card-body">
+          <div class="flex-between">
+            <span class="item-card-title">${item.name}</span>
+            ${statusBadge(item.status)}
+          </div>
+
+          <div class="item-card-meta">
+            <span>${item.category || "—"}</span>
+            <span>${item.location || "—"}</span>
+            <span>${formatDate(item.date)}</span>
+          </div>
+
+          <div class="item-card-footer">
+            ${typeBadge(item.type)}
+            <a class="btn btn-secondary btn-sm"
+               href="item-details.html?id=${item.id}">
+              View Details
+            </a>
+          </div>
+        </div>
+      </div>`
+    )
+    .join("");
+}
+
+// Shared setup for both lost-items.html and found-items.html.
+// `fixedType` is "lost" or "found" depending on which page loaded this.
+
+async function setupItemListing(fixedType) {
+  const container = document.getElementById("item-grid");
+  if (!container) return;
+
+  const searchInput = document.getElementById("search-input");
+  const categoryFilter = document.getElementById("category-filter");
+  const locationFilter = document.getElementById("location-filter");
+  const dateFilter = document.getElementById("date-filter");
+
+  container.innerHTML = "<p>Loading items...</p>";
+
+  let allItems = [];
+
+  try {
+    const response = await fetch("http://127.0.0.1:8080/api/items", {
+        credentials: "include"
+    });
+
+    if (!response.ok) {
+      throw new Error("Unable to load items.");
+    }
+
+    const data = await response.json();
+
+    allItems = data.map((item) => ({
+      id: item.id,
+      name: item.itemName,
+      category: item.category,
+      type: item.reportType.toLowerCase(),
+      location: item.location,
+      date: item.itemDate,
+      status: item.status.toLowerCase(),
+      photoPath: item.photoPath
+    }));
+
+    applyFilters();
+
+  } catch (error) {
+    console.error("Error loading items:", error);
+    container.innerHTML = `
+      <div class="empty-state">
+        <h3>Unable to load items</h3>
+        <p>Please check your connection and try again.</p>
+      </div>`;
+  }
+
+  function applyFilters() {
+    let results = allItems.filter(
+    (item) =>
+      item.type === fixedType &&
+      item.status === "approved"
+    );
+
+    const query = searchInput
+      ? searchInput.value.trim().toLowerCase()
+      : "";
+
+    if (query) {
+      results = results.filter(
+        (item) => item.name.toLowerCase().includes(query)
+      );
+    }
+
+    const category = categoryFilter
+      ? categoryFilter.value
+      : "all";
+
+    if (category && category !== "all") {
+      results = results.filter(
+        (item) => item.category === category
+      );
+    }
+
+    const location = locationFilter
+      ? locationFilter.value
+      : "all";
+
+    if (location && location !== "all") {
+      results = results.filter(
+        (item) => item.location === location
+      );
+    }
+
+    const date = dateFilter
+      ? dateFilter.value
+      : "";
+
+    if (date) {
+      results = results.filter(
+        (item) => item.date === date
+      );
+    }
+
+    renderItemCards(container, results);
+      }
+
+  [searchInput, categoryFilter, locationFilter, dateFilter]
+    .forEach((element) => {
+      if (element) {
+        element.addEventListener("input", applyFilters);
+      }
+    });
+}
+
+/* -------------------- 6. Item details + claim page -------------------- */
+
+  async function renderItemDetails() {
+    const container = document.getElementById("item-detail-container");
+    if (!container) return;
+
+    const id = getQueryParam("id");
+
+    if (!id) {
+      container.innerHTML = "<p>Item ID is missing.</p>";
+      return;
+    }
+
+    container.innerHTML = "<p>Loading item details...</p>";
+
+    try {
+      const response = await fetch(
+          `http://127.0.0.1:8080/api/items/${encodeURIComponent(id)}`,
+          {
+              credentials: "include"
+          }
+      );
+
+      if (!response.ok) {
+        throw new Error("Item not found.");
+      }
+
+      const item = await response.json();
+
+      document.title = `${item.itemName} — Returno`;
+
+      const photoHTML = item.photoPath
+        ? `<img src="http://127.0.0.1:8080/api/items/${item.id}/photo"
+                alt="${item.itemName}"
+                class="detail-photo"
+                style="width:100%; max-height:300px; object-fit:contain;">`
+        : `<div class="detail-photo">📦</div>`;
+
+      container.innerHTML = `
+        ${photoHTML}
+
+        <div class="flex-between" style="margin-bottom:8px;">
+          <h1 style="margin:0;">${item.itemName}</h1>
+          ${statusBadge(item.status)}
+        </div>
+
+        <p style="margin-bottom:20px;">${typeBadge(item.reportType)}</p>
+
+        <div class="info-list">
+          <div class="info-row">
+            <span class="label">Category</span>
+            <span class="value">${item.category || "—"}</span>
+          </div>
+
+          <div class="info-row">
+            <span class="label">Location</span>
+            <span class="value">${item.location || "—"}</span>
+          </div>
+
+          <div class="info-row">
+            <span class="label">Date</span>
+            <span class="value">${formatDate(item.itemDate)}</span>
+          </div>
+
+          <div class="info-row">
+            <span class="label">Description</span>
+            <span class="value">${item.description || "—"}</span>
+          </div>
+        </div>
+
+        <p class="hint" style="margin-top:14px;">
+          For your safety, the reporter's personal contact details are hidden.
+          Verified claims are coordinated through the OSA office.
+        </p>
+
+          <div class="form-actions">
+    ${
+      item.status === "APPROVED" && item.reportType === "FOUND"
+        ? `<a class="btn btn-primary" href="claims.html?claim=${encodeURIComponent(item.id)}">
+            Claim this item
+          </a>`
+        : ""
+    }
+
+    <a class="btn btn-secondary" href="javascript:history.back()">Back</a>
+  </div>
+      `;
+
+    } catch (error) {
+      console.error("Error loading item:", error);
+      container.innerHTML = `
+        <p>Unable to load this item. Please try again.</p>
+        <a class="btn btn-secondary" href="my-reports.html">Back to My Reports</a>
+      `;
+    }
+  }
+
+async function prefillClaimTarget() {
+  const claimId = getQueryParam("claim");
+  const banner = document.getElementById("claim-target-banner");
+  const itemInput = document.getElementById("claim-item");
+
+  if (!claimId || !banner || !itemInput) return;
+
+  try {
+    const response = await fetch(
+        `http://127.0.0.1:8080/api/items/${encodeURIComponent(claimId)}`,
+        {
+            credentials: "include"
+        }
+    );
+
+    if (!response.ok) {
+      throw new Error("Item not found.");
+    }
+
+    const item = await response.json();
+
+    if (item.reportType !== "FOUND" || item.status !== "APPROVED") {
+      banner.style.display = "block";
+      banner.textContent = "This item is not currently available for claiming.";
+      return;
+    }
+
+    itemInput.value = item.itemName;
+    document.getElementById("claim-item-id").value = item.id;
+
+    banner.style.display = "block";
+    banner.innerHTML = `
+      <div class="card" style="background:var(--primary-green-soft); border:none; margin-bottom:24px;">
+        <strong>Filing a claim for:</strong>
+        ${item.itemName} (${item.category}, found at ${item.location})
+      </div>`;
+
+  } catch (error) {
+    console.error("Error loading claim target:", error);
+    banner.style.display = "block";
+    banner.textContent = "Unable to load the selected item.";
+  }
+}
+
+/* -------------------- 7. My Reports / My Claims -------------------- */
+
+async function renderMyClaimsTable() {
+  const body = document.getElementById("my-claims-body");
+  if (!body) return;
+
+  const email = localStorage.getItem("returnoUserEmail");
+
+  if (!email) {
+    body.innerHTML = `
+      <tr>
+        <td colspan="5">Please log in to view your claims.</td>
+      </tr>`;
+    return;
+  }
+
+  try {
+    const response = await fetch(
+        `http://127.0.0.1:8080/api/claims/my-claims?email=${encodeURIComponent(email)}`,
+        {
+            credentials: "include"
+        }
+    );
+
+    if (!response.ok) {
+      throw new Error("Failed to retrieve claims.");
+    }
+
+    const claims = await response.json();
+
+    if (claims.length === 0) {
+      body.innerHTML = `
+        <tr>
+          <td colspan="5">You haven't submitted any claims yet.</td>
+        </tr>`;
+      return;
+    }
+
+    body.innerHTML = claims
+      .map(
+        (c) => `
+        <tr>
+          <td>${c.itemName}</td>
+          <td>${formatDate(c.claimDate)}</td>
+          <td>${statusBadge(c.status)}</td>
+          <td>${formatDate(c.lastUpdate)}</td>
+          <td>
+            <a class="btn btn-secondary btn-sm"
+               href="item-details.html?id=${c.itemId}">
+              View details
+            </a>
+          </td>
+        </tr>`
+      )
+      .join("");
+
+  } catch (error) {
+    console.error("Error loading claims:", error);
+    body.innerHTML = `
+      <tr>
+        <td colspan="5">Unable to load your claims. Please try again.</td>
+      </tr>`;
+  }
+}
+
+/* -------------------- 8. Notifications -------------------- */
+
+const notifIcons = {
+  approved: "✅",
+  rejected: "⚠️",
+  claim: "🤝",
+  match: "🔍",
+  status: "📦",
+};
+
+async function renderNotifications() {
+  const list = document.getElementById("notifications-list");
+  if (!list) return;
+
+  const email = localStorage.getItem("returnoUserEmail");
+
+  if (!email) {
+    list.innerHTML = "<p>Please log in to view notifications.</p>";
+    return;
+  }
+
+  try {
+    const response = await fetch(
+        `http://127.0.0.1:8080/api/notifications?email=${encodeURIComponent(email)}`,
+        {
+            credentials: "include"
+        }
+    );
+
+    if (!response.ok) {
+      throw new Error("Failed to load notifications.");
+    }
+
+    const notifications = await response.json();
+
+    if (notifications.length === 0) {
+      list.innerHTML = "<p>No notifications yet.</p>";
+      return;
+    }
+
+    list.innerHTML = notifications.map(n => {
+      const date = n.createdAt
+        ? new Date(n.createdAt).toLocaleString()
+        : "";
+
+      return `
+        <div class="notif-card ${n.unread ? "unread" : ""}">
+          <div class="notif-icon">
+            ${notifIcons[n.type] || "🔔"}
+          </div>
+          <div class="notif-body">
+            <div class="notif-title">${n.title || "Notification"}</div>
+            <p class="notif-text">${n.text || ""}</p>
+          </div>
+          <span class="notif-time">${date}</span>
+        </div>
+      `;
+    }).join("");
+
+  } catch (error) {
+    console.error("Notification error:", error);
+    list.innerHTML = "<p>Unable to load notifications.</p>";
+  }
+}
+
+/* -------------------- 9. Report Lost/Found forms -------------------- */
+
+function setupImagePreview() {
+  const input = document.getElementById("photo-upload");
+  const preview = document.getElementById("photo-preview");
+  const uploadBox = document.getElementById("upload-box");
+  if (!input || !preview) return;
+
+  input.addEventListener("change", () => {
+    const file = input.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      preview.src = e.target.result;
+      preview.style.display = "block";
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/* -------------------- 10. Profile -------------------- */
+
+async function renderProfile() {
+  const hasProfileDisplay = document.querySelector(
+    ".nav-user-name, #profile-name"
+  );
+
+  if (!hasProfileDisplay) return;
+
+  const email = localStorage.getItem("returnoUserEmail");
+
+  if (!email) {
+    if (document.getElementById("profile-name")) {
+      window.location.href = "login.html";
+    }
+    return;
+  }
+
+  try {
+    const response = await fetch(
+        `http://127.0.0.1:8080/api/users/profile?email=${encodeURIComponent(email)}`,
+        {
+            credentials: "include"
+        }
+    );
+
+    if (!response.ok) {
+      throw new Error("Unable to load profile.");
+    }
+
+    const user = await response.json();
+
+    const initials = user.fullName
+          .split(" ")
+      .filter(Boolean)
+      .map(part => part[0])
+      .slice(0, 2)
+      .join("")
+      .toUpperCase();
+
+    document.querySelectorAll(".nav-user-name").forEach(el => {
+      el.textContent = user.fullName;
+    });
+
+    document.querySelectorAll(".avatar, #profile-initials").forEach(el => {
+      el.textContent = initials;
+    });
+
+    whenPresent("profile-name", el => {
+      el.textContent = user.fullName;
+    });
+
+    whenPresent("profile-id", el => {
+      el.textContent = user.studentId;
+    });
+
+    whenPresent("profile-email", el => {
+      el.textContent = user.email;
+    });
+
+    whenPresent("profile-course", el => {
+      el.textContent = user.course || "—";
+    });
+
+  } catch (error) {
+    console.error("Error loading profile:", error);
+    whenPresent("profile-name", el => {
+      el.textContent = "Unable to load profile";
+    });
+  }
+}
+
+/* -------------------- 11. Admin pages -------------------- */
+
+async function renderAdminDashboard() {
+  try {
+    // Fetch actual reports and claims from the backend
+    const [reportsResponse, claimsResponse] = await Promise.all([
+        fetch("http://127.0.0.1:8080/api/items/admin-reports", {
+            credentials: "include"
+        }),
+        fetch("http://127.0.0.1:8080/api/claims", {
+            credentials: "include"
+        })
+    ]);
+
+    if (!reportsResponse.ok || !claimsResponse.ok) {
+      throw new Error("Failed to load dashboard data.");
+    }
+
+    const reports = await reportsResponse.json();
+    const claims = await claimsResponse.json();
+
+    // Count Lost and Found reports
+    const lostReports = reports.filter(
+      (r) => r.reportType?.toUpperCase() === "LOST"
+    );
+
+    const foundReports = reports.filter(
+      (r) => r.reportType?.toUpperCase() === "FOUND"
+    );
+
+    // Count pending reports and claims
+    const pendingReports = reports.filter(
+      (r) => r.status?.toUpperCase() === "PENDING"
+    );
+
+    const pendingClaims = claims.filter(
+      (c) => c.status?.toUpperCase() === "PENDING"
+    );
+
+    // Update dashboard statistics
+    whenPresent("admin-stat-lost", (el) => {
+      el.textContent = lostReports.length;
+    });
+
+    whenPresent("admin-stat-found", (el) => {
+      el.textContent = foundReports.length;
+    });
+
+    whenPresent("admin-stat-pending-reports", (el) => {
+      el.textContent = pendingReports.length;
+    });
+
+    whenPresent("admin-stat-pending-claims", (el) => {
+      el.textContent = pendingClaims.length;
+    });
+
+    // Count returned items, if the backend uses RETURNED status
+    whenPresent("admin-stat-returned", (el) => {
+      el.textContent = reports.filter(
+        (r) => r.status?.toUpperCase() === "RETURNED"
+      ).length;
+    });
+
+    // Display four most recent reports
+    const recentReports = document.getElementById(
+      "admin-recent-reports"
+    );
+
+    if (recentReports) {
+      const sortedReports = [...reports].sort(
+        (a, b) => new Date(b.createdAt || b.itemDate) -
+                  new Date(a.createdAt || a.itemDate)
+      );
+
+      recentReports.innerHTML = sortedReports
+        .slice(0, 4)
+        .map((r) => `
+          <tr>
+            <td>${r.itemName || "Unknown Item"}</td>
+            <td>${r.reporterName || "Unknown Student"}</td>
+            <td>${typeBadge(r.reportType?.toLowerCase() || "")}</td>
+            <td>${statusBadge(r.status?.toLowerCase() || "")}</td>
+          </tr>
+        `)
+        .join("");
+    }
+
+    // Display four most recent claims
+    const recentClaims = document.getElementById(
+      "admin-recent-claims"
+    );
+
+    if (recentClaims) {
+      const sortedClaims = [...claims].sort(
+        (a, b) => new Date(b.claimDate || 0) -
+                  new Date(a.claimDate || 0)
+      );
+
+      recentClaims.innerHTML = sortedClaims
+        .slice(0, 4)
+        .map((c) => `
+          <tr>
+            <td>${c.itemName || "Unknown Item"}</td>
+            <td>${c.claimantName || "Unknown Student"}</td>
+            <td>${statusBadge(c.status?.toLowerCase() || "")}</td>
+          </tr>
+        `)
+        .join("");
+    }
+
+  } catch (error) {
+    console.error("Error loading admin dashboard:", error);
+
+    const recentReports = document.getElementById(
+      "admin-recent-reports"
+    );
+
+    const recentClaims = document.getElementById(
+      "admin-recent-claims"
+    );
+
+    if (recentReports) {
+      recentReports.innerHTML = `
+        <tr>
+          <td colspan="4">Unable to load reports.</td>
+        </tr>
+      `;
+    }
+
+    if (recentClaims) {
+      recentClaims.innerHTML = `
+        <tr>
+          <td colspan="3">Unable to load claims.</td>
+        </tr>
+      `;
+    }
+  }
+}
+
+async function renderAdminReportsTable() {
+  const body = document.getElementById("admin-reports-body");
+  if (!body) return;
+
+  try {
+    const response = await fetch("http://127.0.0.1:8080/api/items/admin-reports", {
+        credentials: "include"
+    });
+
+    if (!response.ok) {
+      throw new Error("Failed to load reports.");
+    }
+
+    const reports = await response.json();
+
+    if (reports.length === 0) {
+      body.innerHTML = `
+        <tr>
+          <td colspan="6">No reports found.</td>
+        </tr>
+      `;
+      return;
+    }
+
+    body.innerHTML = reports.map((r) => `
+      <tr>
+        <td>${r.itemName}</td>
+        <td>${r.reporterName}</td>
+        <td>${typeBadge(r.reportType)}</td>
+        <td>${formatDate(r.itemDate)}</td>
+        <td>${statusBadge(r.status)}</td>
+        <td class="row-actions">
+          <button class="btn btn-primary btn-sm"
+            data-action="approve" data-id="${r.id}"
+            ${r.status !== "PENDING" ? "disabled" : ""}>
+            Approve
+          </button>
+
+          <button class="btn btn-danger btn-sm"
+            data-action="reject" data-id="${r.id}"
+            ${r.status !== "PENDING" ? "disabled" : ""}>
+            Reject
+          </button>
+        </td>
+      </tr>
+    `).join("");
+
+body.onclick = async (e) => {
+    const button = e.target.closest("button[data-action]");
+    if (!button) return;
+
+    const id = button.dataset.id;
+    const action = button.dataset.action;
+
+    if (action !== "approve" && action !== "reject") return;
+
+    const confirmed = confirm(
+        `Are you sure you want to ${action} this report?`
+    );
+
+    if (!confirmed) return;
+
+    try {
+        const result = await fetch(
+            `http://127.0.0.1:8080/api/items/${id}/${action}`,
+            {
+                method: "PUT",
+                credentials: "include"
+            }
+        );
+
+        if (!result.ok) {
+            throw new Error(await result.text());
+        }
+
+        alert(`Report ${action}d successfully!`);
+
+        await renderAdminReportsTable();
+
+    } catch (error) {
+        alert("Failed to update report: " + error.message);
+    }
+};
+
+  } catch (error) {
+    console.error("Error loading reports:", error);
+
+    body.innerHTML = `
+      <tr>
+        <td colspan="6">Unable to load reports.</td>
+      </tr>
+    `;
+  }
+}
+
+async function renderAdminClaimsTable() {
+    const body = document.getElementById("admin-claims-body");
+
+    if (!body) return;
+
+    try {
+        const response = await fetch("http://127.0.0.1:8080/api/claims", {
+            credentials: "include"
+        });
+
+        if (!response.ok) {
+            throw new Error("Failed to load claims.");
+        }
+
+        const claims = await response.json();
+
+        if (claims.length === 0) {
+            body.innerHTML = `
+                <tr>
+                    <td colspan="5">No claim requests found.</td>
+                </tr>
+            `;
+            return;
+        }
+
+        body.innerHTML = claims.map(claim => `
+            <tr>
+                <td>${claim.itemName || "Unknown Item"}</td>
+                <td>${claim.claimantName || "Unknown Student"}</td>
+                <td>${claim.claimDate
+                    ? new Date(claim.claimDate).toLocaleDateString()
+                    : "—"
+                }</td>
+                <td>${statusBadge(claim.status)}</td>
+                <td class="row-actions">
+                    ${
+                        claim.status === "PENDING"
+                            ? `
+                                <button
+                                    class="btn btn-primary btn-sm"
+                                    data-action="approve"
+                                    data-id="${claim.id}">
+                                    Approve
+                                </button>
+
+                                <button
+                                    class="btn btn-danger btn-sm"
+                                    data-action="reject"
+                                    data-id="${claim.id}">
+                                    Reject
+                                </button>
+                            `
+                            : "No actions"
+                    }
+                </td>
+            </tr>
+        `).join("");
+                body.onclick = async (e) => {
+            const button = e.target.closest("button[data-action]");
+
+            if (!button) return;
+
+            const id = button.dataset.id;
+            const action = button.dataset.action;
+
+            if (action !== "approve" && action !== "reject") return;
+
+            const confirmed = confirm(
+                `Are you sure you want to ${action} this claim?`
+            );
+
+            if (!confirmed) return;
+
+            button.disabled = true;
+
+            try {
+                const result = await fetch(
+                    `http://127.0.0.1:8080/api/claims/${id}/${action}`,
+                    {
+                        method: "PUT",
+                        credentials: "include"
+                    }
+                );
+
+                if (!result.ok) {
+                    throw new Error(await result.text());
+                }
+
+                alert(`Claim ${action}d successfully!`);
+
+                await renderAdminClaimsTable();
+
+            } catch (error) {
+                alert("Failed to update claim: " + error.message);
+                button.disabled = false;
+            }
+        };
+
+    } catch (error) {
+        console.error("Error loading admin claims:", error);
+
+        body.innerHTML = `
+            <tr>
+                <td colspan="5">Unable to load claims.</td>
+            </tr>
+        `;
+    }
+}
+
+async function renderAdminItemsTable() {
+    const body = document.getElementById("admin-items-body");
+    if (!body) return;
+
+    try {
+      const response = await fetch("http://127.0.0.1:8080/api/items", {
+          credentials: "include"
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to load item reports.");
+      }
+
+      const items = await response.json();
+
+      body.innerHTML = items.map((item) => {
+        const status = item.status.toLowerCase();
+        const type = item.reportType.toLowerCase();
+
+        return `
+          <tr>
+            <td>${item.itemName}</td>
+            <td>${item.category}</td>
+            <td>${typeBadge(type)}</td>
+            <td>${formatDate(item.itemDate)}</td>
+            <td>${statusBadge(status)}</td>
+            <td class="row-actions">
+              ${
+                status === "pending"
+                  ? `
+                    <button class="btn btn-primary btn-sm"
+                      data-action="approve" data-id="${item.id}">
+                      Approve
+                    </button>
+                    <button class="btn btn-secondary btn-sm"
+                      data-action="reject" data-id="${item.id}">
+                      Reject
+                    </button>
+                  `
+                  : "No actions"
+              }
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      body.onclick = async (e) => {
+        const button = e.target.closest("button[data-action]");
+        if (!button) return;
+
+        const id = button.dataset.id;
+        const action = button.dataset.action;
+
+        if (action !== "approve" && action !== "reject") return;
+
+        const confirmed = confirm(
+          `Are you sure you want to ${action} this report?`
+        );
+
+        if (!confirmed) return;
+
+        try {
+          const result = await fetch(
+              `http://127.0.0.1:8080/api/items/${id}/${action}`,
+              {
+                  method: "PUT",
+                  credentials: "include"
+              }
+          );
+
+          if (!result.ok) {
+            throw new Error(await result.text());
+          }
+
+          alert(`Report ${action}d successfully!`);
+          await renderAdminItemsTable();
+
+        } catch (error) {
+          alert("Failed to update report: " + error.message);
+        }
+      };
+
+    } catch (error) {
+      console.error(error);
+      body.innerHTML = `
+        <tr>
+          <td colspan="6">Unable to load item reports.</td>
+        </tr>
+      `;
+    }
+  }
+
+async function renderAdminUsersTable() {
+    const body = document.getElementById("admin-users-body");
+    if (!body) return;
+
+    try {
+        const response = await fetch("http://127.0.0.1:8080/api/users", {
+            credentials: "include"
+        });
+
+        if (!response.ok) {
+            throw new Error("Failed to load registered users.");
+        }
+
+        const users = await response.json();
+
+        if (users.length === 0) {
+            body.innerHTML = `
+                <tr>
+                    <td colspan="6">No registered users found.</td>
+                </tr>
+            `;
+            return;
+        }
+
+        body.innerHTML = users.map(user => `
+            <tr>
+                <td>${user.studentId || "—"}</td>
+                <td>${user.fullName || "—"}</td>
+                <td>${user.course || "—"}</td>
+                <td>${user.email || "—"}</td>
+                <td>${user.role || "—"}</td>
+                <td>
+                    <span class="badge badge-approved">Registered</span>
+                </td>
+            </tr>
+        `).join("");
+
+    } catch (error) {
+        console.error("Error loading users:", error);
+
+        body.innerHTML = `
+            <tr>
+                <td colspan="6">Unable to load registered users.</td>
+            </tr>
+        `;
+    }
+}
+
+/* -------------------- 12. Init -------------------- */
+
+document.addEventListener("DOMContentLoaded", () => {
+    // Protect admin pages
+  const isAdminPage = window.location.pathname.includes("/admin/");
+  const userRole = localStorage.getItem("returnoUserRole");
+
+  if (isAdminPage && userRole !== "ADMIN") {
+    window.location.replace("../login.html");
+    return;
+  }
+  setupMobileNav();
+  setupLogout();
+
+  // Student pages
+  renderDashboardStats();
+  renderRecentActivity();
+  renderItemDetails();
+  prefillClaimTarget();
+  renderMyClaimsTable();
+  setupClaimForm();
+  renderNotifications();
+  setupImagePreview();
+  renderProfile();
+  setupProfileEdit();
+  setupChangePassword();
+
+  // Lost / Found listing pages set a body[data-item-type] attribute
+  // (see lost-items.html / found-items.html) so this one script
+  // knows which type of items to show.
+  const listingType = document.body.dataset.itemType;
+  if (listingType) setupItemListing(listingType);
+
+  // Admin pages
+  renderAdminDashboard();
+  renderAdminReportsTable();
+  renderAdminClaimsTable();
+  renderAdminItemsTable();
+  renderAdminUsersTable();
+});
+
+async function setupClaimForm() {
+  const form = document.getElementById("claim-form");
+  if (!form) return;
+
+  const email = localStorage.getItem("returnoUserEmail");
+  const nameInput = document.getElementById("claimant-name");
+  const message = document.getElementById("form-message");
+
+  if (!email) {
+    message.textContent = "Please log in before submitting a claim.";
+    return;
+  }
+
+  // Get the student's account information
+  try {
+    const profileResponse = await fetch(
+        `http://127.0.0.1:8080/api/users/profile?email=${encodeURIComponent(email)}`,
+        {
+            credentials: "include"
+        }
+    );
+
+    if (profileResponse.ok) {
+      const student = await profileResponse.json();
+      nameInput.value = student.fullName;
+    }
+  } catch (error) {
+    console.error("Error loading student information:", error);
+  }
+
+  // Handle claim submission
+  form.addEventListener("submit", async function (event) {
+    event.preventDefault();
+
+    const itemId = document.getElementById("claim-item-id").value;
+    const verificationQuestion = document.getElementById("verification").value.trim();
+    const claimReason = document.getElementById("claim-reason").value.trim();
+
+    if (!itemId) {
+      message.textContent = "Please select a found item from its Item Details page first.";
+      return;
+    }
+
+    if (!verificationQuestion || !claimReason) {
+      message.textContent = "Please complete all fields.";
+      return;
+    }
+
+    try {
+      const response = await fetch("http://127.0.0.1:8080/api/claims", {
+          method: "POST",
+          credentials: "include",
+          headers: {
+              "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+              itemId: itemId,
+              email: email,
+              verificationQuestion: verificationQuestion,
+              claimReason: claimReason
+          })
+      });
+
+      const result = await response.text();
+
+      if (!response.ok) {
+        throw new Error(result);
+      }
+
+      message.textContent = "Claim submitted successfully!";
+      form.reset();
+      nameInput.value = nameInput.defaultValue;
+
+      document.getElementById("claim-item-id").value = "";
+      document.getElementById("claim-target-banner").style.display = "none";
+
+      renderMyClaimsTable();
+
+    } catch (error) {
+        console.error("Error submitting claim:", error);
+        alert(error.message || "Unable to submit your claim.");
+        message.textContent = error.message || "Unable to submit your claim.";
+    }
+  });
+
+}
+
+async function setupProfileEdit() {
+  const editButton = document.getElementById("edit-profile-btn");
+  const form = document.getElementById("edit-profile-form");
+  const actions = document.getElementById("profile-actions");
+  const cancelButton = document.getElementById("cancel-edit-profile");
+  const message = document.getElementById("profile-edit-message");
+
+  if (!editButton || !form || !actions || !cancelButton || !message) {
+    return;
+  }
+
+  const fields = {
+    fullName: document.getElementById("edit-full-name"),
+    studentId: document.getElementById("edit-student-id"),
+    email: document.getElementById("edit-email"),
+    course: document.getElementById("edit-course")
+  };
+
+  editButton.addEventListener("click", async () => {
+    const currentEmail = localStorage.getItem("returnoUserEmail");
+
+    if (!currentEmail) {
+      message.textContent = "Please log in again.";
+      return;
+    }
+
+    message.textContent = "Loading profile...";
+
+    try {
+      const response = await fetch(
+          `http://127.0.0.1:8080/api/users/profile?email=${encodeURIComponent(currentEmail)}`,
+          {
+              credentials: "include"
+          }
+      );
+
+      if (!response.ok) {
+        throw new Error("Unable to load profile details.");
+      }
+
+      const user = await response.json();
+
+      fields.fullName.value = user.fullName || "";
+      fields.studentId.value = user.studentId || "";
+      fields.email.value = user.email || "";
+      fields.course.value = user.course || "";
+
+      message.textContent = "";
+      form.style.display = "block";
+      actions.style.display = "none";
+
+    } catch (error) {
+      console.error("Error opening profile editor:", error);
+      message.textContent = error.message;
+    }
+  });
+
+  cancelButton.addEventListener("click", () => {
+    form.style.display = "none";
+    actions.style.display = "flex";
+    message.textContent = "";
+  });
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const currentEmail = localStorage.getItem("returnoUserEmail");
+
+    if (!currentEmail) {
+      message.textContent = "Please log in again.";
+      return;
+    }
+
+    const updates = {
+      fullName: fields.fullName.value.trim(),
+      studentId: fields.studentId.value.trim(),
+      email: fields.email.value.trim(),
+      course: fields.course.value.trim()
+    };
+
+    if (Object.values(updates).some(value => !value)) {
+      message.textContent = "Please complete all fields.";
+      return;
+    }
+
+    const saveButton = form.querySelector('button[type="submit"]');
+    saveButton.disabled = true;
+    message.textContent = "Saving changes...";
+
+    try {
+      const response = await fetch(
+          `http://127.0.0.1:8080/api/users/profile?currentEmail=${encodeURIComponent(currentEmail)}`,
+          {
+              method: "PUT",
+              credentials: "include",
+              headers: {
+                  "Content-Type": "application/json"
+              },
+              body: JSON.stringify(updates)
+          }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || "Unable to save profile changes.");
+      }
+
+      // Update the saved login email if it was changed.
+      localStorage.setItem("returnoUserEmail", result.email);
+
+      // Refresh the displayed profile.
+      await renderProfile();
+
+      message.textContent = "Profile updated successfully!";
+      form.style.display = "none";
+      actions.style.display = "flex";
+
+    } catch (error) {
+      console.error("Error updating profile:", error);
+      message.textContent = error.message;
+    } finally {
+      saveButton.disabled = false;
+    }
+  });
+
+}
+  // CHANGE PASSWORD
+function setupChangePassword() {
+    const button = document.getElementById("change-password-btn");
+    const form = document.getElementById("change-password-form");
+    const actions = document.getElementById("profile-actions");
+    const cancelButton = document.getElementById("cancel-change-password");
+    const message = document.getElementById("password-message");
+
+    if (!button || !form || !actions || !cancelButton || !message) {
+        return;
+    }
+
+    // Open change password form
+    button.addEventListener("click", () => {
+        form.style.display = "block";
+        actions.style.display = "none";
+        message.textContent = "";
+    });
+
+    // Cancel password change
+    cancelButton.addEventListener("click", () => {
+        form.reset();
+        form.style.display = "none";
+        actions.style.display = "flex";
+        message.textContent = "";
+    });
+
+    // Submit new password
+    form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+
+        const email = localStorage.getItem("returnoUserEmail");
+
+        if (!email) {
+            message.textContent = "Please log in again.";
+            return;
+        }
+
+        const currentPassword = document.getElementById("current-password").value;
+        const newPassword = document.getElementById("new-password").value;
+        const confirmPassword = document.getElementById("confirm-password").value;
+
+        if (newPassword !== confirmPassword) {
+            message.textContent = "New passwords do not match.";
+            return;
+        }
+
+        const saveButton = form.querySelector('button[type="submit"]');
+        saveButton.disabled = true;
+        message.textContent = "Updating password...";
+
+        try {
+            const response = await fetch(
+                `http://127.0.0.1:8080/api/users/password?email=${encodeURIComponent(email)}`,
+                {
+                    method: "PUT",
+                    credentials: "include",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        currentPassword,
+                        newPassword,
+                        confirmPassword
+                    })
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(result.message || "Unable to change password.");
+            }
+
+            message.textContent = result.message || "Password changed successfully!";
+            form.reset();
+
+        } catch (error) {
+            console.error("Error changing password:", error);
+            message.textContent = error.message;
+
+        } finally {
+            saveButton.disabled = false;
+        }
+    });
+}

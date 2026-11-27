@@ -1,0 +1,178 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Report Lost Item — Returno</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container">
+      <a href="dashboard.html" class="brand"><span class="brand-mark">R</span> Returno</a>
+      <nav>
+        <ul class="nav-links">
+          <li><a href="dashboard.html">Home</a></li>
+          <li><a href="lost-items.html" class="active">Lost Items</a></li>
+          <li><a href="found-items.html">Found Items</a></li>
+          <li><a href="my-reports.html">My Reports</a></li>
+          <li><a href="claims.html">Claims</a></li>
+        </ul>
+      </nav>
+      <div class="nav-right">
+        <a href="notifications.html" class="icon-btn" aria-label="Notifications">🔔<span class="dot"></span></a>
+        <a href="profile.html" class="nav-user">
+          <span class="avatar">MS</span>
+          <span class="nav-user-name">Miguel Santos</span>
+        </a>
+      </div>
+      <button class="nav-toggle" aria-label="Menu"><span></span><span></span><span></span></button>
+    </div>
+  </header>
+
+  <main class="page-main">
+    <div class="container" style="max-width:720px;">
+      <div class="page-header">
+        <h1>Report a Lost Item</h1>
+        <p>Fill in as much detail as you can — it helps the OSA office match your item faster.</p>
+      </div>
+
+      <div id="form-message" class="form-message"></div>
+
+      <form id="report-lost-form" class="card">
+        <div class="form-row">
+          <div class="field">
+            <label for="item-name">Item Name</label>
+            <input type="text" id="item-name" placeholder="e.g. Black North Face Backpack" required />
+          </div>
+          <div class="field">
+            <label for="category">Category</label>
+            <select id="category" required>
+              <option value="">Select category</option>
+              <option>Bags</option>
+              <option>Electronics</option>
+              <option>Documents</option>
+              <option>Keys</option>
+              <option>Personal Items</option>
+              <option>School Supplies</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="description">Description</label>
+          <textarea id="description" placeholder="Describe the item, its color, brand, and any unique marks." required></textarea>
+        </div>
+
+        <div class="form-row">
+          <div class="field">
+            <label for="date-lost">Date Lost</label>
+            <input type="date" id="date-lost" required />
+          </div>
+          <div class="field">
+            <label for="location-lost">Last Known Location</label>
+            <input type="text" id="location-lost" placeholder="e.g. Library, 2nd Floor" required />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Photo (optional)</label>
+          <label class="upload-box" id="upload-box" for="photo-upload">
+            Click to upload a photo of the item
+            <input type="file" id="photo-upload" accept="image/*" hidden />
+          </label>
+          <img id="photo-preview" class="upload-preview" alt="Photo preview" />
+        </div>
+
+        <div class="field">
+          <label for="additional-info">Additional Information</label>
+          <textarea id="additional-info" placeholder="Anything else that could help, e.g. what you were doing before you lost it."></textarea>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Submit Report</button>
+          <a href="dashboard.html" class="btn btn-secondary">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <script src="js/script.js"></script>
+  <script>
+    document
+      .getElementById("report-lost-form")
+      .addEventListener("submit", async function (event) {
+        event.preventDefault();
+
+        const message = document.getElementById("form-message");
+        const photoInput = document.getElementById("photo-upload");
+        const photo = photoInput.files[0];
+        const reporterEmail = localStorage.getItem("returnoUserEmail");
+
+        if (!reporterEmail) {
+          message.textContent = "Please log in first before submitting a report.";
+          message.className = "form-message error";
+          return;
+        }
+
+        if (photo && photo.size > 5 * 1024 * 1024) {
+          message.textContent = "Photo must not exceed 5 MB.";
+          message.className = "form-message error";
+          return;
+        }
+
+        const formData = new FormData();
+
+        formData.append("itemName", document.getElementById("item-name").value);
+        formData.append("category", document.getElementById("category").value);
+        formData.append("description", document.getElementById("description").value);
+        formData.append("itemDate", document.getElementById("date-lost").value);
+        formData.append("location", document.getElementById("location-lost").value);
+        formData.append("additionalInfo", document.getElementById("additional-info").value);
+        formData.append("reportType", "LOST");
+        formData.append("reporterEmail", reporterEmail);
+
+        if (photo) {
+          formData.append("photo", photo);
+        }
+
+        try {
+          const response = await fetch(
+              "http://127.0.0.1:8080/api/items/lost-with-photo",
+              {
+                  method: "POST",
+                  credentials: "include",
+                  body: formData
+              }
+          );
+
+          const result = await response.text();
+
+          if (!response.ok) {
+            throw new Error(result || "Unable to submit report.");
+          }
+
+          message.textContent = "Lost item report submitted successfully for review!";
+          message.className = "form-message success";
+          message.style.display = "block";
+
+          message.scrollIntoView({
+            behavior: "smooth",
+            block: "center"
+          });
+
+          setTimeout(() => {
+            window.location.href = "my-reports.html";
+          }, 3000);
+
+        } catch (error) {
+          message.textContent = error.message;
+          message.className = "form-message error";
+          message.style.display = "block";
+        }
+      });
+  </script>
+</body>
+</html>

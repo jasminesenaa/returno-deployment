@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Dashboard — Returno</title>
+  <link rel="stylesheet" href="../css/style.css" />
+  <link rel="stylesheet" href="../css/responsive.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container">
+      <a href="dashboard.html" class="brand"><span class="brand-mark">R</span> Returno <span class="muted" style="font-weight:500; font-size:13px;">Admin</span></a>
+      <nav>
+        <ul class="nav-links">
+          <li><a href="dashboard.html" class="active">Dashboard</a></li>
+          <li><a href="reports.html">Reports</a></li>
+          <li><a href="claims.html">Claims</a></li>
+          <li><a href="items.html">Items</a></li>
+          <li><a href="users.html">Users</a></li>
+        </ul>
+      </nav>
+      <div class="nav-right">
+        <a href="notifications.html" class="icon-btn" aria-label="Notifications">🔔<span class="dot"></span></a>
+        <a href="profile.html" class="nav-user">
+          <span class="avatar">AD</span>
+          <span class="nav-user-name">OSA Admin</span>
+        </a>
+      </div>
+      <button class="nav-toggle" aria-label="Menu"><span></span><span></span><span></span></button>
+    </div>
+  </header>
+
+  <main class="page-main">
+    <div class="container">
+      <div class="page-header">
+        <h1>Admin Dashboard</h1>
+        <p>An overview of all lost and found activity across campus.</p>
+      </div>
+
+      <section class="section">
+        <div class="grid grid-4">
+          <div class="stat-card">
+            <div class="stat-value" id="admin-stat-lost">0</div>
+            <p class="stat-label">Total Lost Reports</p>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" id="admin-stat-found">0</div>
+            <p class="stat-label">Total Found Reports</p>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" id="admin-stat-pending-reports">0</div>
+            <p class="stat-label">Pending Reports</p>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" id="admin-stat-pending-claims">0</div>
+            <p class="stat-label">Pending Claims</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="grid grid-2">
+          <div>
+            <div class="section-header">
+              <h2>Recent Reports</h2>
+              <a href="reports.html" class="btn-text">View all</a>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Item</th><th>Reporter</th><th>Type</th><th>Status</th></tr>
+                </thead>
+                <tbody id="admin-recent-reports"></tbody>
+              </table>
+            </div>
+          </div>
+          <div>
+            <div class="section-header">
+              <h2>Recent Claims</h2>
+              <a href="claims.html" class="btn-text">View all</a>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Item</th><th>Claimant</th><th>Status</th></tr>
+                </thead>
+                <tbody id="admin-recent-claims"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-header">
+          <h2>Items Requiring Verification</h2>
+          <a href="claims.html" class="btn-text">Go to Claims</a>
+        </div>
+        <p class="muted">Claims marked "Pending" need a verification check against the claimant's answers before approval. <span id="admin-stat-returned" style="display:none;"></span></p>
+      </section>
+    </div>
+  </main>
+
+  <script src="../js/script.js"></script>
+</body>
+</html>

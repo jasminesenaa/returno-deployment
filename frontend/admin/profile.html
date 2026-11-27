@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Profile — Returno</title>
+  <link rel="stylesheet" href="../css/style.css" />
+  <link rel="stylesheet" href="../css/responsive.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container">
+      <a href="dashboard.html" class="brand">
+        <span class="brand-mark">R</span> Returno
+        <span class="muted" style="font-weight:500; font-size:13px;">Admin</span>
+      </a>
+
+      <nav>
+        <ul class="nav-links">
+          <li><a href="dashboard.html">Dashboard</a></li>
+          <li><a href="reports.html">Reports</a></li>
+          <li><a href="claims.html">Claims</a></li>
+          <li><a href="items.html">Items</a></li>
+          <li><a href="users.html">Users</a></li>
+        </ul>
+      </nav>
+
+      <div class="nav-right">
+        <a href="notifications.html" class="icon-btn" aria-label="Notifications">🔔</a>
+        <a href="profile.html" class="nav-user">
+          <span class="avatar">AD</span>
+          <span class="nav-user-name">OSA Admin</span>
+        </a>
+      </div>
+
+      <button class="nav-toggle" aria-label="Menu">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </header>
+
+  <main class="page-main">
+    <div class="container">
+      <div class="page-header">
+        <h1>Admin Profile</h1>
+        <p>Administrator account information.</p>
+      </div>
+
+      <section class="card">
+        <div class="card-body">
+          <div class="profile-header">
+            <div class="avatar">AD</div>
+            <div>
+              <h2>OSA Admin</h2>
+              <p class="muted">System Administrator</p>
+            </div>
+          </div>
+
+          <hr />
+
+          <div class="profile-info">
+            <p><strong>Name:</strong> OSA Admin</p>
+            <p><strong>Role:</strong> Administrator</p>
+          </div>
+
+          <a href="dashboard.html" class="btn btn-primary">Back to Dashboard</a>
+
+          <button type="button" class="btn btn-danger" onclick="adminLogout()">
+            Log Out
+          </button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+    <script src="../js/script.js"></script>
+
+    <script>
+      function adminLogout() {
+        localStorage.removeItem("returnoUserEmail");
+        localStorage.removeItem("returnoUserRole");
+
+        window.location.href = "../login.html";
+      }
+    </script>
+</body>
+</html>

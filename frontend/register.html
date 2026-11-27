@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Register — Returno</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+<body>
+  <div class="auth-page">
+    <div class="auth-card" style="max-width:460px;">
+      <a href="index.html" class="auth-brand"><span class="brand-mark">R</span> Returno</a>
+      <h1 class="auth-form-title">Create your account</h1>
+      <p style="margin-bottom:24px;">Use your official Mabini College student details.</p>
+
+      <div id="form-message" class="form-message"></div>
+
+      <form id="register-form">
+        <div class="form-row">
+          <div class="field">
+            <label for="full-name">Full Name</label>
+            <input type="text" id="full-name" placeholder="Juan Dela Cruz" required />
+          </div>
+          <div class="field">
+            <label for="student-id">Student ID</label>
+            <input type="text" id="student-id" placeholder="2023-00123" required />
+          </div>
+        </div>
+        <div class="field">
+          <label for="reg-email">School Email</label>
+          <input type="email" id="reg-email" placeholder="juan.delacruz@mabini.edu.ph" required />
+        </div>
+        <div class="field">
+          <label for="course">Course &amp; Year</label>
+          <input type="text" id="course" placeholder="BS Computer Science, 2nd Year" required />
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label for="reg-password">Password</label>
+            <input type="password" id="reg-password" placeholder="Create a password" required />
+          </div>
+          <div class="field">
+            <label for="confirm-password">Confirm Password</label>
+            <input type="password" id="confirm-password" placeholder="Re-enter password" required />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Create Account</button>
+      </form>
+
+      <p class="auth-footer-link">Already have an account? <a href="login.html">Log in</a></p>
+    </div>
+  </div>
+
+  <script src="js/script.js"></script>
+    <script>
+    document.getElementById("register-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      const fullName = document.getElementById("full-name").value;
+      const studentId = document.getElementById("student-id").value;
+      const email = document.getElementById("reg-email").value;
+      const course = document.getElementById("course").value;
+      const password = document.getElementById("reg-password").value;
+      const confirmPassword = document.getElementById("confirm-password").value;
+
+      const message = document.getElementById("form-message");
+
+      // Check if passwords match
+      if (password !== confirmPassword) {
+        message.textContent = "Passwords do not match. Please try again.";
+        message.classList.remove("success");
+        message.classList.add("show", "error");
+        return;
+      }
+
+      try {
+          const response = await fetch("http://127.0.0.1:8080/api/register", {
+              method: "POST",
+              credentials: "include",
+              headers: {
+                  "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            fullName: fullName,
+            studentId: studentId,
+            email: email,
+            course: course,
+            password: password
+          })
+        });
+
+        const result = await response.text();
+
+        if (response.ok) {
+          message.textContent = result;
+          message.classList.remove("error");
+          message.classList.add("show", "success");
+
+          setTimeout(() => {
+            window.location.href = "login.html";
+          }, 1000);
+
+        } else {
+          message.textContent = result;
+          message.classList.remove("success");
+          message.classList.add("show", "error");
+        }
+
+      } catch (error) {
+        message.textContent = "Could not connect to the server. Make sure Spring Boot is running.";
+        message.classList.remove("success");
+        message.classList.add("show", "error");
+
+        console.error(error);
+      }
+    });
+  </script>
+</body>
+</html>

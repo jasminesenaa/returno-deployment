@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Profile — Returno</title>
+
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+
+<body>
+
+  <header class="navbar">
+    <div class="container">
+
+      <a href="dashboard.html" class="brand" id="profile-brand">
+        <span class="brand-mark">R</span> Returno
+      </a>
+
+      <nav>
+        <ul class="nav-links" id="profile-nav-links">
+          <!-- Navigation will be loaded based on user role -->
+        </ul>
+      </nav>
+
+      <div class="nav-right">
+
+        <a href="notifications.html" class="icon-btn" aria-label="Notifications">
+          🔔
+        </a>
+
+        <a href="profile.html" class="nav-user">
+          <span class="avatar" id="nav-avatar">MS</span>
+          <span class="nav-user-name" id="nav-user-name">My Profile</span>
+        </a>
+
+      </div>
+
+      <button class="nav-toggle" aria-label="Menu">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+
+    </div>
+  </header>
+
+
+  <main class="page-main">
+
+    <div class="container" style="max-width:640px;">
+
+      <div class="page-header">
+        <h1>Profile</h1>
+      </div>
+
+      <div class="card">
+
+        <div class="profile-header">
+
+          <div class="profile-avatar-lg" id="profile-initials">
+            MS
+          </div>
+
+          <div>
+            <h2 id="profile-name" style="margin-bottom:2px;">
+              My Profile
+            </h2>
+
+            <p class="muted" id="profile-course">
+              BS Computer Science, 2nd Year
+            </p>
+          </div>
+
+        </div>
+
+
+        <div class="info-list">
+
+          <div class="info-row">
+            <span class="label">Student ID</span>
+            <span class="value" id="profile-id">—</span>
+          </div>
+
+          <div class="info-row">
+            <span class="label">Email</span>
+            <span class="value" id="profile-email">—</span>
+          </div>
+
+        </div>
+
+
+        <hr class="divider" />
+
+<!-- Edit Profile Form -->
+<form id="edit-profile-form" style="display:none; margin-top:20px;">
+
+  <div class="form-group">
+    <label for="edit-full-name">Full Name</label>
+    <input type="text" id="edit-full-name" required />
+  </div>
+
+  <div class="form-group">
+    <label for="edit-student-id">Student ID</label>
+    <input type="text" id="edit-student-id" required />
+  </div>
+
+  <div class="form-group">
+    <label for="edit-email">Email</label>
+    <input type="email" id="edit-email" required />
+  </div>
+
+  <div class="form-group">
+    <label for="edit-course">Course</label>
+    <input type="text" id="edit-course" required />
+  </div>
+
+  <p id="profile-edit-message"></p>
+
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary">
+      Save Changes
+    </button>
+
+    <button type="button" class="btn btn-secondary" id="cancel-edit-profile">
+      Cancel
+    </button>
+  </div>
+
+</form>
+
+<!-- Change Password Form -->
+<form id="change-password-form" style="display:none; margin-top:20px;">
+
+    <div class="form-group">
+        <label for="current-password">Current Password</label>
+        <input type="password" id="current-password" required />
+    </div>
+
+    <div class="form-group">
+        <label for="new-password">New Password</label>
+        <input type="password" id="new-password" required />
+    </div>
+
+    <div class="form-group">
+        <label for="confirm-password">Confirm New Password</label>
+        <input type="password" id="confirm-password" required />
+    </div>
+
+    <p id="password-message"></p>
+
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary">
+            Save Password
+        </button>
+
+        <button type="button" class="btn btn-secondary" id="cancel-change-password">
+            Cancel
+        </button>
+    </div>
+
+</form>
+
+<div class="form-actions" id="profile-actions">
+
+  <button type="button" class="btn btn-primary" id="edit-profile-btn">
+    Edit Profile
+  </button>
+
+<button type="button" class="btn btn-secondary" id="change-password-btn">
+    Change Password
+</button>
+
+  <a href="javascript:void(0)" class="btn btn-danger" data-logout>
+    Logout
+  </a>
+
+</div>
+
+      </div>
+
+    </div>
+
+  </main>
+
+
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+
+      const role = (
+        localStorage.getItem("returnoUserRole") || ""
+      ).trim().toUpperCase();
+
+      const navLinks = document.getElementById("profile-nav-links");
+      const brand = document.getElementById("profile-brand");
+
+      if (role === "ADMIN") {
+
+        // ADMIN NAVIGATION
+
+        brand.href = "admin/dashboard.html";
+
+        navLinks.innerHTML = `
+          <li>
+            <a href="admin/dashboard.html">Dashboard</a>
+          </li>
+
+          <li>
+            <a href="admin/reports.html">Reports</a>
+          </li>
+
+          <li>
+            <a href="admin/claims.html">Claims</a>
+          </li>
+
+          <li>
+            <a href="admin/items.html">Items</a>
+          </li>
+
+          <li>
+            <a href="admin/users.html">Users</a>
+          </li>
+        `;
+
+      } else {
+
+        // STUDENT NAVIGATION
+
+        brand.href = "dashboard.html";
+
+        navLinks.innerHTML = `
+          <li>
+            <a href="dashboard.html">Home</a>
+          </li>
+
+          <li>
+            <a href="lost-items.html">Lost Items</a>
+          </li>
+
+          <li>
+            <a href="found-items.html">Found Items</a>
+          </li>
+
+          <li>
+            <a href="my-reports.html">My Reports</a>
+          </li>
+
+          <li>
+            <a href="claims.html">Claims</a>
+          </li>
+        `;
+
+      }
+
+    });
+  </script>
+
+  <script src="js/script.js"></script>
+
+</body>
+</html>

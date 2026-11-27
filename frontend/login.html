@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Log In — Returno</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+<body>
+  <div class="auth-page">
+    <div class="auth-card">
+      <a href="index.html" class="auth-brand"><span class="brand-mark">R</span> Returno</a>
+      <h1 class="auth-form-title">Welcome back</h1>
+      <p style="margin-bottom:24px;">Log in with your school email to continue.</p>
+
+      <div id="form-message" class="form-message"></div>
+
+      <form id="login-form">
+        <div class="field">
+          <label for="email">School Email</label>
+          <input type="email" id="email" placeholder="juan.delacruz@mabini.edu.ph" required />
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input type="password" id="password" placeholder="Enter your password" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Log In</button>
+      </form>
+
+      <p class="auth-footer-link">Don't have an account? <a href="register.html">Register here</a></p>
+    </div>
+  </div>
+
+
+  <script>
+  document.getElementById("login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      const message = document.getElementById("form-message");
+
+      try {
+          // Check login credentials
+// Get CSRF token first
+const csrfResponse = await fetch("http://127.0.0.1:8080/api/csrf", {
+    credentials: "include"
+});
+
+if (!csrfResponse.ok) {
+    throw new Error("Unable to obtain CSRF token.");
+}
+
+const csrfData = await csrfResponse.json();
+
+          // Check login credentials
+          const response = await fetch("http://127.0.0.1:8080/api/login", {
+              method: "POST",
+              credentials: "include",
+              headers: {
+                  "Content-Type": "application/json",
+                  "X-XSRF-TOKEN": csrfData.token
+              },
+              body: JSON.stringify({ email: email, password: password })
+          });
+
+          const result = await response.text();
+
+          if (!response.ok) {
+              throw new Error(result);
+          }
+
+          // Get the user's role
+        const profileResponse = await fetch(
+            `http://127.0.0.1:8080/api/users/profile?email=${encodeURIComponent(email)}`,
+            {
+                credentials: "include"
+            }
+        );
+
+          if (!profileResponse.ok) {
+              throw new Error("Unable to retrieve your account information.");
+          }
+
+          const user = await profileResponse.json();
+
+          // Save logged-in user information
+          localStorage.setItem("returnoUserEmail", email);
+          localStorage.setItem("returnoUserRole", user.role);
+
+          message.textContent = "Login successful! Redirecting...";
+          message.classList.remove("error");
+          message.classList.add("show", "success");
+
+          // Redirect according to role
+          setTimeout(() => {
+              if (user.role && user.role.toUpperCase() === "ADMIN") {
+                  window.location.href = "admin/dashboard.html";
+              } else {
+                  window.location.href = "dashboard.html";
+              }
+          }, 1000);
+
+      } catch (error) {
+          message.textContent = error.message ||
+              "Could not connect to the server. Make sure Spring Boot is running.";
+
+          message.classList.remove("success");
+          message.classList.add("show", "error");
+
+          console.error("Login error:", error);
+      }
+  });
+  </script>
+
+</body>
+</html>

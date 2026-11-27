@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Reports — Returno</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container">
+      <a href="dashboard.html" class="brand"><span class="brand-mark">R</span> Returno</a>
+      <nav>
+        <ul class="nav-links">
+          <li><a href="dashboard.html">Home</a></li>
+          <li><a href="lost-items.html">Lost Items</a></li>
+          <li><a href="found-items.html">Found Items</a></li>
+          <li><a href="my-reports.html" class="active">My Reports</a></li>
+          <li><a href="claims.html">Claims</a></li>
+        </ul>
+      </nav>
+      <div class="nav-right">
+        <a href="notifications.html" class="icon-btn" aria-label="Notifications">🔔<span class="dot"></span></a>
+        <a href="profile.html" class="nav-user">
+          <span class="avatar">MS</span>
+          <span class="nav-user-name">Miguel Santos</span>
+        </a>
+      </div>
+      <button class="nav-toggle" aria-label="Menu"><span></span><span></span><span></span></button>
+    </div>
+  </header>
+
+  <main class="page-main">
+    <div class="container">
+      <div class="flex-between page-header">
+        <div>
+          <h1>My Reports</h1>
+          <p>Every lost or found item you've reported, and where it stands.</p>
+        </div>
+        <div class="form-actions">
+          <a href="report-lost.html" class="btn btn-primary">Report Lost Item</a>
+          <a href="report-found.html" class="btn btn-secondary">Report Found Item</a>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Type</th>
+              <th>Date</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="my-reports-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  
+<script src="js/script.js"></script>
+<script>
+  const reportsBody = document.getElementById("my-reports-body");
+  const reporterEmail = localStorage.getItem("returnoUserEmail");
+
+  async function loadMyReports() {
+    if (!reporterEmail) {
+      reportsBody.innerHTML = `
+        <tr>
+          <td colspan="5">Please log in to view your reports.</td>
+        </tr>`;
+      return;
+    }
+
+    reportsBody.innerHTML = `
+      <tr>
+        <td colspan="5">Loading your reports...</td>
+      </tr>`;
+
+    try {
+      const response = await fetch(
+          "http://127.0.0.1:8080/api/items/my-reports?email=" +
+          encodeURIComponent(reporterEmail),
+          {
+              credentials: "include"
+          }
+      );
+
+      if (!response.ok) {
+        throw new Error("Could not load reports.");
+      }
+
+      const reports = await response.json();
+
+      if (reports.length === 0) {
+        reportsBody.innerHTML = `
+          <tr>
+            <td colspan="5">
+              You haven't submitted any reports yet.
+            </td>
+          </tr>`;
+        return;
+      }
+
+      reportsBody.innerHTML = "";
+
+      reports.forEach((report) => {
+        const row = document.createElement("tr");
+
+        const itemCell = document.createElement("td");
+        itemCell.textContent = report.itemName;
+
+        const typeCell = document.createElement("td");
+        typeCell.textContent = report.reportType;
+
+        const dateCell = document.createElement("td");
+        dateCell.textContent = report.itemDate || "—";
+
+        const statusCell = document.createElement("td");
+        const statusBadge = document.createElement("span");
+        statusBadge.className = "status-badge";
+        statusBadge.textContent = report.status;
+        statusCell.appendChild(statusBadge);
+
+        const actionCell = document.createElement("td");
+
+        const viewButton = document.createElement("a");
+        viewButton.href = "item-details.html?id=" + encodeURIComponent(report.id);
+        viewButton.textContent = "View";
+        viewButton.className = "btn btn-secondary";
+
+        actionCell.appendChild(viewButton);
+
+        row.append(
+          itemCell,
+          typeCell,
+          dateCell,
+          statusCell,
+          actionCell
+        );
+
+        reportsBody.appendChild(row);
+      });
+
+    } catch (error) {
+      console.error(error);
+
+      reportsBody.innerHTML = `
+        <tr>
+          <td colspan="5">
+            Unable to load reports. Please check that the backend is running.
+          </td>
+        </tr>`;
+    }
+  }
+
+  loadMyReports();
+</script>
+</body>
+</html>
+

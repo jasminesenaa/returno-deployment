@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard — Returno</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container">
+      <a href="dashboard.html" class="brand"><span class="brand-mark">R</span> Returno</a>
+      <nav>
+        <ul class="nav-links">
+          <li><a href="dashboard.html" class="active">Home</a></li>
+          <li><a href="lost-items.html">Lost Items</a></li>
+          <li><a href="found-items.html">Found Items</a></li>
+          <li><a href="my-reports.html">My Reports</a></li>
+          <li><a href="claims.html">Claims</a></li>
+        </ul>
+      </nav>
+      <div class="nav-right">
+        <a href="notifications.html" class="icon-btn" aria-label="Notifications">🔔<span class="dot"></span></a>
+        <a href="profile.html" class="nav-user">
+          <span class="avatar" id="profile-initials">MS</span>
+          <span class="nav-user-name" id="profile-name">Miguel Santos</span>
+        </a>
+      </div>
+      <button class="nav-toggle" aria-label="Menu"><span></span><span></span><span></span></button>
+    </div>
+  </header>
+
+  <main class="page-main">
+    <div class="container">
+      <section class="hero">
+        <div class="hero-eyebrow">Good morning, Miguel.</div>
+        <h1>Find what's lost. Return what's found.</h1>
+        <p>Here's a quick look at what's happening with your reports and claims.</p>
+        <div class="hero-actions">
+          <a href="report-lost.html" class="btn btn-primary">Report Lost Item</a>
+          <a href="report-found.html" class="btn btn-secondary">Report Found Item</a>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="grid grid-3">
+          <div class="stat-card">
+            <div class="stat-value" id="stat-lost">0</div>
+            <p class="stat-label">Lost Reports</p>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" id="stat-found">0</div>
+            <p class="stat-label">Found Reports</p>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" id="stat-claims">0</div>
+            <p class="stat-label">Active Claims</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-header">
+          <h2>Recent Activity</h2>
+          <a href="my-reports.html" class="btn-text">View all reports</a>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Item Name</th>
+                <th>Type</th>
+                <th>Date</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="recent-activity"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="js/script.js"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+# Java / Maven
+lost-found-backend/target/
+
+# Uploaded photos
+uploads/
+lost-found-backend/uploads/
+
+# IDE files
+.idea/
+.vscode/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Claims — Returno</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container">
+      <a href="dashboard.html" class="brand"><span class="brand-mark">R</span> Returno</a>
+      <nav>
+        <ul class="nav-links">
+          <li><a href="dashboard.html">Home</a></li>
+          <li><a href="lost-items.html">Lost Items</a></li>
+          <li><a href="found-items.html">Found Items</a></li>
+          <li><a href="my-reports.html">My Reports</a></li>
+          <li><a href="claims.html" class="active">Claims</a></li>
+        </ul>
+      </nav>
+      <div class="nav-right">
+        <a href="notifications.html" class="icon-btn" aria-label="Notifications">🔔<span class="dot"></span></a>
+        <a href="profile.html" class="nav-user">
+          <span class="avatar">MS</span>
+          <span class="nav-user-name">Miguel Santos</span>
+        </a>
+      </div>
+      <button class="nav-toggle" aria-label="Menu"><span></span><span></span><span></span></button>
+    </div>
+  </header>
+
+  <main class="page-main">
+    <div class="container">
+      <div class="page-header">
+        <h1>My Claims</h1>
+        <p>Track the status of items you've claimed. Found something that's yours? Start a claim from its Item Details page.</p>
+      </div>
+
+      <div id="claim-target-banner" style="display:none;"></div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Claim Date</th>
+              <th>Status</th>
+              <th>Last Update</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="my-claims-body"></tbody>
+        </table>
+      </div>
+
+      <hr class="divider" />
+
+      <div class="section-header">
+        <h2>File a New Claim</h2>
+      </div>
+      <form id="claim-form" class="card" style="max-width:640px;">
+        <input type="hidden" id="claim-item-id" />
+        <div id="form-message" class="form-message"></div>
+        <div class="field">
+          <label for="claim-item">Item Name</label>
+          <input type="text" id="claim-item" placeholder="Name of the item you're claiming" required />
+        </div>
+        <div class="field">
+          <label for="claimant-name">Your Full Name</label>
+          <input type="text" id="claimant-name" placeholder="Your full name" readonly />
+        </div>
+        <div class="field">
+          <label for="verification">Verification Question</label>
+          <input type="text" id="verification" placeholder="e.g. What color is the zipper pull?" required />
+        </div>
+        <div class="field">
+          <label for="claim-reason">Explain why this item is yours</label>
+          <textarea id="claim-reason" placeholder="Describe unique details only the real owner would know." required></textarea>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Submit Claim</button>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <script src="js/script.js"></script>
+</body>
+</html>
