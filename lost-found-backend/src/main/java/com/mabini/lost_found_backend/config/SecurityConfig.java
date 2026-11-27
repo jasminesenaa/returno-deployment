@@ -31,6 +31,7 @@ public class SecurityConfig {
                         SecurityContextRepository securityContextRepository) throws Exception {
 
                 CookieCsrfTokenRepository csrfTokenRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+                csrfTokenRepository.setCookieCustomizer(cookie -> cookie.sameSite("None").secure(true));
 
                 CsrfTokenRequestAttributeHandler csrfTokenRequestHandler = new CsrfTokenRequestAttributeHandler();
 
