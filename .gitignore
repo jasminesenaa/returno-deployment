@@ -15,3 +15,5 @@ Thumbs.db
 
 # Logs
 *.log
+
+lost-found-backend/src/main/resources/application-local.properties

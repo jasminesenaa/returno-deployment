@@ -1,11 +1,14 @@
 package com.mabini.lost_found_backend.controller;
 
 import com.mabini.lost_found_backend.entity.Item;
+import com.mabini.lost_found_backend.entity.ItemPhoto;
+import com.mabini.lost_found_backend.repository.ItemPhotoRepository;
 import com.mabini.lost_found_backend.repository.ItemRepository;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.security.core.Authentication;
@@ -20,13 +23,17 @@ import java.nio.file.Path;
 public class ItemPhotoController {
 
     private final ItemRepository itemRepository;
+    private final ItemPhotoRepository itemPhotoRepository;
 
     private final Path uploadDirectory = Path.of("uploads")
             .toAbsolutePath()
             .normalize();
 
-    public ItemPhotoController(ItemRepository itemRepository) {
+    public ItemPhotoController(
+            ItemRepository itemRepository,
+            ItemPhotoRepository itemPhotoRepository) {
         this.itemRepository = itemRepository;
+        this.itemPhotoRepository = itemPhotoRepository;
     }
 
     @GetMapping("/api/items/{id}/photo")
@@ -55,6 +62,18 @@ public class ItemPhotoController {
             return ResponseEntity.notFound().build();
         }
 
+        // Newer photos are stored in the database.
+        ItemPhoto storedPhoto = itemPhotoRepository.findById(id).orElse(null);
+
+        if (storedPhoto != null && storedPhoto.getData() != null) {
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                    .contentType(MediaType.parseMediaType(
+                            storedPhoto.getContentType()))
+                    .body(new ByteArrayResource(storedPhoto.getData()));
+        }
+
+        // Older photos were saved as files on the server disk.
         String photoPath = item.getPhotoPath();
 
         if (photoPath == null || photoPath.isBlank()) {

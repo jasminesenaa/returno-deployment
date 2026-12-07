@@ -121,10 +121,9 @@
         dateCell.textContent = report.itemDate || "—";
 
         const statusCell = document.createElement("td");
-        const statusBadge = document.createElement("span");
-        statusBadge.className = "status-badge";
-        statusBadge.textContent = report.status;
-        statusCell.appendChild(statusBadge);
+        statusCell.innerHTML = window.statusBadge(
+          String(report.status || "").toLowerCase()
+        );
 
         const actionCell = document.createElement("td");
 
@@ -134,6 +133,47 @@
         viewButton.className = "btn btn-secondary";
 
         actionCell.appendChild(viewButton);
+
+        // Students can delete their own report while it is pending or rejected.
+        const status = String(report.status || "").toUpperCase();
+
+        if (status === "PENDING" || status === "REJECTED") {
+          const deleteButton = document.createElement("button");
+          deleteButton.type = "button";
+          deleteButton.textContent = "Delete";
+          deleteButton.className = "btn btn-danger btn-sm";
+          deleteButton.style.marginLeft = "8px";
+
+          deleteButton.addEventListener("click", async () => {
+            if (!confirm("Delete this report? This cannot be undone.")) return;
+
+            deleteButton.disabled = true;
+
+            try {
+              const result = await fetch(
+                "https://returno-deployment-production.up.railway.app/api/items/" +
+                  encodeURIComponent(report.id),
+                {
+                  method: "DELETE",
+                  credentials: "include"
+                }
+              );
+
+              if (!result.ok) {
+                throw new Error(await result.text());
+              }
+
+              alert("Report deleted successfully.");
+              loadMyReports();
+
+            } catch (error) {
+              deleteButton.disabled = false;
+              alert("Could not delete the report: " + error.message);
+            }
+          });
+
+          actionCell.appendChild(deleteButton);
+        }
 
         row.append(
           itemCell,
@@ -162,4 +202,3 @@
 </script>
 </body>
 </html>
-

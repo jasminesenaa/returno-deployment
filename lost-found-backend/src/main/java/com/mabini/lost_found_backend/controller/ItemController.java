@@ -3,8 +3,11 @@ package com.mabini.lost_found_backend.controller;
 
 import com.mabini.lost_found_backend.dto.ItemReportRequest;
 import com.mabini.lost_found_backend.entity.Item;
+import com.mabini.lost_found_backend.entity.ItemPhoto;
 import com.mabini.lost_found_backend.entity.User;
 import com.mabini.lost_found_backend.entity.Notification;
+import com.mabini.lost_found_backend.repository.ClaimRepository;
+import com.mabini.lost_found_backend.repository.ItemPhotoRepository;
 import com.mabini.lost_found_backend.repository.ItemRepository;
 import com.mabini.lost_found_backend.repository.UserRepository;
 import com.mabini.lost_found_backend.repository.NotificationRepository;
@@ -18,9 +21,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.Optional;
@@ -34,11 +34,14 @@ import java.util.Map;
 @RequestMapping("/api/items")
 @CrossOrigin(origins = {
         "http://127.0.0.1:5500",
-        "http://localhost:5500"
+        "http://localhost:5500",
+        "https://returno-lost-and-found.netlify.app"
+        
 }, allowedHeaders = "*", methods = {
         RequestMethod.GET,
         RequestMethod.POST,
         RequestMethod.PUT,
+        RequestMethod.DELETE,
         RequestMethod.OPTIONS
 })
 public class ItemController {
@@ -46,16 +49,20 @@ public class ItemController {
     private final ItemRepository itemRepository;
     private final UserRepository userRepository;
     private final NotificationRepository notificationRepository;
-
-    private static final Path UPLOAD_DIR = Path.of("uploads").toAbsolutePath().normalize();
+    private final ClaimRepository claimRepository;
+    private final ItemPhotoRepository itemPhotoRepository;
 
     private static final long MAX_PHOTO_SIZE = 5 * 1024 * 1024;
 
     public ItemController(
             ItemRepository itemRepository,
             UserRepository userRepository,
-            NotificationRepository notificationRepository) {
+            NotificationRepository notificationRepository,
+            ClaimRepository claimRepository,
+            ItemPhotoRepository itemPhotoRepository) {
 
+        this.claimRepository = claimRepository;
+        this.itemPhotoRepository = itemPhotoRepository;
         this.itemRepository = itemRepository;
         this.userRepository = userRepository;
         this.notificationRepository = notificationRepository;
@@ -146,6 +153,8 @@ public class ItemController {
         }
 
         String photoPath = null;
+        byte[] photoBytes = null;
+        String photoContentType = null;
 
         if (photo != null && !photo.isEmpty()) {
 
@@ -164,48 +173,12 @@ public class ItemController {
                         .body("Please upload a JPG, PNG, WEBP, or GIF image.");
             }
 
-            String extension;
-
-            switch (contentType.toLowerCase()) {
-                case "image/jpeg":
-                    extension = ".jpg";
-                    break;
-
-                case "image/png":
-                    extension = ".png";
-                    break;
-
-                case "image/webp":
-                    extension = ".webp";
-                    break;
-
-                case "image/gif":
-                    extension = ".gif";
-                    break;
-
-                default:
-                    return ResponseEntity.badRequest()
-                            .body("Unsupported image format.");
-            }
-
-            String filename = UUID.randomUUID() + extension;
-
             try {
-                Files.createDirectories(UPLOAD_DIR);
-
-                Path target = UPLOAD_DIR.resolve(filename).normalize();
-
-                if (!target.startsWith(UPLOAD_DIR)) {
-                    return ResponseEntity.badRequest()
-                            .body("Invalid photo filename.");
-                }
-
-                Files.copy(
-                        photo.getInputStream(),
-                        target,
-                        StandardCopyOption.REPLACE_EXISTING);
-
-                photoPath = "/uploads/" + filename;
+                // Keep the photo in the database (not on the server disk),
+                // so it is not lost when the server restarts or redeploys.
+                photoBytes = photo.getBytes();
+                photoContentType = contentType.toLowerCase();
+                photoPath = "db/" + UUID.randomUUID();
 
             } catch (IOException exception) {
                 return ResponseEntity.internalServerError()
@@ -226,7 +199,12 @@ public class ItemController {
         item.setReporter(foundUser.get());
         item.setPhotoPath(photoPath);
 
-        itemRepository.save(item);
+        Item savedItem = itemRepository.save(item);
+
+        if (photoBytes != null) {
+            itemPhotoRepository.save(
+                    new ItemPhoto(savedItem.getId(), photoContentType, photoBytes));
+        }
 
         return ResponseEntity.ok(
                 "Your " + reportType.toLowerCase()
@@ -390,6 +368,64 @@ public class ItemController {
 
         return ResponseEntity.ok(
                 "Item report rejected successfully.");
+    }
+
+    // DELETE AN ITEM REPORT
+    // Admins can delete any report. A student can delete their own report
+    // while it is still pending or was rejected.
+
+    @DeleteMapping("/{id}")
+    @Transactional
+    public ResponseEntity<?> deleteItem(
+            @PathVariable Long id,
+            Authentication authentication) {
+
+        if (authentication == null) {
+            return ResponseEntity.status(401)
+                    .body("Please log in first.");
+        }
+
+        Optional<Item> foundItem = itemRepository.findById(id);
+
+        if (foundItem.isEmpty()) {
+            return ResponseEntity.status(404)
+                    .body("Report not found.");
+        }
+
+        Item item = foundItem.get();
+
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
+
+        boolean isReporter = item.getReporter() != null
+                && item.getReporter().getEmail() != null
+                && item.getReporter().getEmail()
+                        .equalsIgnoreCase(authentication.getName());
+
+        if (!isAdmin && !isReporter) {
+            return ResponseEntity.status(403)
+                    .body("You are not allowed to delete this report.");
+        }
+
+        if (!isAdmin
+                && !"PENDING".equals(item.getStatus())
+                && !"REJECTED".equals(item.getStatus())) {
+
+            return ResponseEntity.badRequest()
+                    .body("Only pending or rejected reports can be deleted. "
+                            + "Please contact an admin.");
+        }
+
+        // Remove everything that points to this item first.
+        claimRepository.deleteAll(claimRepository.findByItem(item));
+
+        if (itemPhotoRepository.existsById(id)) {
+            itemPhotoRepository.deleteById(id);
+        }
+
+        itemRepository.delete(item);
+
+        return ResponseEntity.ok("Report deleted successfully.");
     }
 
     // ADMIN REPORTS
