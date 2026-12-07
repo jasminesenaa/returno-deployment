@@ -12,6 +12,8 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
 
     List<Claim> findByClaimantOrderByCreatedAtDesc(User claimant);
 
+    List<Claim> findByItem(Item item);
+
     boolean existsByItemAndClaimantAndStatus(
             Item item, User claimant, String status);
 }

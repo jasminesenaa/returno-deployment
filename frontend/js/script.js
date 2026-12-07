@@ -288,7 +288,8 @@ function renderItemCards(container, items) {
             ? `<img src="https://returno-deployment-production.up.railway.app/api/items/${item.id}/photo"
                     alt="${item.name}"
                     class="item-card-photo"
-                    style="width:100%; height:180px; object-fit:cover;">`
+                    style="width:100%; height:180px; object-fit:cover;"
+                    onerror="this.outerHTML='<div class=&quot;item-card-photo&quot;>📦</div>'">`
             : `<div class="item-card-photo">📦</div>`
         }
 
@@ -459,7 +460,8 @@ async function setupItemListing(fixedType) {
         ? `<img src="https://returno-deployment-production.up.railway.app/api/items/${item.id}/photo"
                 alt="${item.itemName}"
                 class="detail-photo"
-                style="width:100%; max-height:300px; object-fit:contain;">`
+                style="width:100%; max-height:300px; object-fit:contain;"
+                onerror="this.outerHTML='<div class=&quot;detail-photo&quot;>📦</div>'">`
         : `<div class="detail-photo">📦</div>`;
 
       container.innerHTML = `
@@ -1170,8 +1172,12 @@ async function renderAdminItemsTable() {
                       Reject
                     </button>
                   `
-                  : "No actions"
+                  : ""
               }
+              <button class="btn btn-danger btn-sm"
+                data-action="delete" data-id="${item.id}">
+                Delete
+              </button>
             </td>
           </tr>
         `;
@@ -1184,19 +1190,23 @@ async function renderAdminItemsTable() {
         const id = button.dataset.id;
         const action = button.dataset.action;
 
-        if (action !== "approve" && action !== "reject") return;
+        if (action !== "approve" && action !== "reject" && action !== "delete") return;
 
         const confirmed = confirm(
-          `Are you sure you want to ${action} this report?`
+          action === "delete"
+            ? "Delete this report permanently? This also removes its claims and photo."
+            : `Are you sure you want to ${action} this report?`
         );
 
         if (!confirmed) return;
 
         try {
           const result = await fetch(
-              `https://returno-deployment-production.up.railway.app/api/items/${id}/${action}`,
+              action === "delete"
+                ? `https://returno-deployment-production.up.railway.app/api/items/${id}`
+                : `https://returno-deployment-production.up.railway.app/api/items/${id}/${action}`,
               {
-                  method: "PUT",
+                  method: action === "delete" ? "DELETE" : "PUT",
                   credentials: "include"
               }
           );
