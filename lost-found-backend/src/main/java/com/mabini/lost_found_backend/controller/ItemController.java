@@ -206,6 +206,23 @@ public class ItemController {
                     new ItemPhoto(savedItem.getId(), photoContentType, photoBytes));
         }
 
+        // Notify every admin account about the new report.
+
+        for (User admin : userRepository.findByRoleIgnoreCase("ADMIN")) {
+
+            Notification notification = new Notification();
+
+            notification.setUser(admin);
+            notification.setType("new_report");
+            notification.setTitle("New Report");
+            notification.setMessage(
+                    foundUser.get().getFullName() + " reported a "
+                            + reportType.toLowerCase() + " item: "
+                            + savedItem.getItemName() + ".");
+
+            notificationRepository.save(notification);
+        }
+
         return ResponseEntity.ok(
                 "Your " + reportType.toLowerCase()
                         + " item report has been submitted for review.");

@@ -642,6 +642,13 @@ const notifIcons = {
   status: "📦",
 };
 
+// Show user-typed text as plain text, never as HTML.
+function escapeHtml(value) {
+  const div = document.createElement("div");
+  div.textContent = value;
+  return div.innerHTML;
+}
+
 async function renderNotifications() {
   const list = document.getElementById("notifications-list");
   if (!list) return;
@@ -683,8 +690,8 @@ async function renderNotifications() {
             ${notifIcons[n.type] || "🔔"}
           </div>
           <div class="notif-body">
-            <div class="notif-title">${n.title || "Notification"}</div>
-            <p class="notif-text">${n.text || ""}</p>
+            <div class="notif-title">${escapeHtml(n.title || "Notification")}</div>
+            <p class="notif-text">${escapeHtml(n.text || "")}</p>
           </div>
           <span class="notif-time">${date}</span>
         </div>
@@ -719,6 +726,19 @@ function setupImagePreview() {
 }
 
 /* -------------------- 10. Profile -------------------- */
+
+// Greeting based on Philippine time.
+function getGreeting(date = new Date()) {
+  const hour = Number(new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Manila",
+    hour: "2-digit",
+    hourCycle: "h23"
+  }).format(date));
+
+  if (hour >= 5 && hour < 12) return "Good morning";
+  if (hour >= 12 && hour < 18) return "Good afternoon";
+  return "Good evening";
+}
 
 async function renderProfile() {
   const hasProfileDisplay = document.querySelector(
@@ -768,6 +788,11 @@ async function renderProfile() {
 
     whenPresent("profile-name", el => {
       el.textContent = user.fullName;
+    });
+
+    whenPresent("dashboard-greeting", el => {
+      const firstName = user.fullName.trim().split(/\s+/)[0];
+      el.textContent = `${getGreeting()}, ${firstName}.`;
     });
 
     whenPresent("profile-id", el => {
