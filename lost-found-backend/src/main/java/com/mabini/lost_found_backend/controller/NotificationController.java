@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,7 +69,12 @@ public class NotificationController {
                             data.put("title", notification.getTitle());
                             data.put("text", notification.getMessage());
                             data.put("unread", !notification.isRead());
-                            data.put("createdAt", notification.getCreatedAt());
+                            // Include the server's UTC offset so browsers show the correct local time.
+                            data.put("createdAt", notification.getCreatedAt() == null
+                                    ? null
+                                    : notification.getCreatedAt()
+                                            .atZone(ZoneId.systemDefault())
+                                            .toOffsetDateTime());
 
                             return data;
                         })
