@@ -84,6 +84,17 @@ function getQueryParam(name) {
   return params.get(name);
 }
 
+// Past-tense wording for admin action messages (e.g. "rejected").
+function actionPastTense(action) {
+  const words = {
+    approve: "approved",
+    reject: "rejected",
+    delete: "deleted",
+    return: "marked as returned"
+  };
+  return words[action] || action;
+}
+
 // Small helper to only run a function if the element exists on this page.
 function whenPresent(id, callback) {
   const el = document.getElementById(id);
@@ -468,8 +479,8 @@ async function setupItemListing(fixedType) {
         ${photoHTML}
 
         <div class="flex-between" style="margin-bottom:8px;">
-          <h1 style="margin:0;">${item.itemName}</h1>
-          ${statusBadge(item.status)}
+          <h1 style="margin:0;">${escapeHtml(item.itemName)}</h1>
+          ${statusBadge(String(item.status || "").toLowerCase())}
         </div>
 
         <p style="margin-bottom:20px;">${typeBadge(item.reportType)}</p>
@@ -514,6 +525,10 @@ async function setupItemListing(fixedType) {
   </div>
       `;
 
+      if (item.reportType === "LOST") {
+        renderPossibleMatches(item.id, container);
+      }
+
     } catch (error) {
       console.error("Error loading item:", error);
       container.innerHTML = `
@@ -522,6 +537,51 @@ async function setupItemListing(fixedType) {
       `;
     }
   }
+
+// Shows approved found items that look like the student's own lost report.
+// The server only answers for the reporter (or an admin); others get nothing.
+async function renderPossibleMatches(itemId, container) {
+  try {
+    const response = await fetch(
+      `https://returno-deployment-production.up.railway.app/api/items/${encodeURIComponent(itemId)}/matches`,
+      { credentials: "include" }
+    );
+
+    if (!response.ok) return;
+
+    const matches = await response.json();
+
+    if (!Array.isArray(matches) || matches.length === 0) return;
+
+    const html = `
+      <div style="margin:24px 0;">
+        <h3 style="margin-bottom:4px;">Possible matches</h3>
+        <p class="muted" style="margin-bottom:12px;">
+          These found items look similar to this lost report.
+        </p>
+        ${matches.map(m => `
+          <a class="btn btn-secondary"
+             style="display:block; margin-bottom:8px; text-align:left;"
+             href="item-details.html?id=${encodeURIComponent(m.id)}">
+            ${escapeHtml(m.itemName)} — found at ${escapeHtml(m.location)}
+            (${Number(m.score)}% match)
+          </a>
+        `).join("")}
+      </div>
+    `;
+
+    const actions = container.querySelector(".form-actions");
+
+    if (actions) {
+      actions.insertAdjacentHTML("beforebegin", html);
+    } else {
+      container.insertAdjacentHTML("beforeend", html);
+    }
+
+  } catch (error) {
+    console.error("Error loading possible matches:", error);
+  }
+}
 
 async function prefillClaimTarget() {
   const claimId = getQueryParam("claim");
@@ -640,13 +700,15 @@ const notifIcons = {
   claim: "🤝",
   match: "🔍",
   status: "📦",
+  new_report: "📝",
+  role: "🛡️",
 };
 
 // Show user-typed text as plain text, never as HTML.
 function escapeHtml(value) {
   const div = document.createElement("div");
-  div.textContent = value;
-  return div.innerHTML;
+  div.textContent = value == null ? "" : String(value);
+  return div.innerHTML.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
 async function renderNotifications() {
@@ -740,6 +802,32 @@ function getGreeting(date = new Date()) {
   return "Good evening";
 }
 
+// The server decides the role. Keep the saved copy in step with it, and
+// move people to the right pages if their role was changed by an admin.
+function syncRoleWithServer(serverRole) {
+  const role = String(serverRole || "").toUpperCase();
+  const savedRole = String(localStorage.getItem("returnoUserRole") || "").toUpperCase();
+  const onAdminPage = window.location.pathname.includes("/admin/");
+
+  if (role && role !== savedRole) {
+    localStorage.setItem("returnoUserRole", role);
+  }
+
+  // Admin access was removed: leave the admin pages.
+  if (onAdminPage && role !== "ADMIN") {
+    window.location.replace("../dashboard.html");
+    return;
+  }
+
+  // Just promoted: move from the student dashboard to the admin one.
+  if (!onAdminPage
+      && role === "ADMIN"
+      && savedRole !== "ADMIN"
+      && window.location.pathname.endsWith("/dashboard.html")) {
+    window.location.replace("admin/dashboard.html");
+  }
+}
+
 async function renderProfile() {
   const hasProfileDisplay = document.querySelector(
     ".nav-user-name, #profile-name"
@@ -769,6 +857,8 @@ async function renderProfile() {
     }
 
     const user = await response.json();
+
+    syncRoleWithServer(user.role);
 
     const initials = user.fullName
           .split(" ")
@@ -1029,7 +1119,7 @@ body.onclick = async (e) => {
             throw new Error(await result.text());
         }
 
-        alert(`Report ${action}d successfully!`);
+        alert(`Report ${actionPastTense(action)} successfully!`);
 
         await renderAdminReportsTable();
 
@@ -1137,7 +1227,7 @@ async function renderAdminClaimsTable() {
                     throw new Error(await result.text());
                 }
 
-                alert(`Claim ${action}d successfully!`);
+                alert(`Claim ${actionPastTense(action)} successfully!`);
 
                 await renderAdminClaimsTable();
 
@@ -1179,8 +1269,8 @@ async function renderAdminItemsTable() {
 
         return `
           <tr>
-            <td>${item.itemName}</td>
-            <td>${item.category}</td>
+            <td>${escapeHtml(item.itemName)}</td>
+            <td>${escapeHtml(item.category)}</td>
             <td>${typeBadge(type)}</td>
             <td>${formatDate(item.itemDate)}</td>
             <td>${statusBadge(status)}</td>
@@ -1195,6 +1285,16 @@ async function renderAdminItemsTable() {
                     <button class="btn btn-secondary btn-sm"
                       data-action="reject" data-id="${item.id}">
                       Reject
+                    </button>
+                  `
+                  : ""
+              }
+              ${
+                status === "approved" || status === "claimed"
+                  ? `
+                    <button class="btn btn-secondary btn-sm"
+                      data-action="return" data-id="${item.id}">
+                      Mark Returned
                     </button>
                   `
                   : ""
@@ -1215,12 +1315,14 @@ async function renderAdminItemsTable() {
         const id = button.dataset.id;
         const action = button.dataset.action;
 
-        if (action !== "approve" && action !== "reject" && action !== "delete") return;
+        if (action !== "approve" && action !== "reject" && action !== "delete" && action !== "return") return;
 
         const confirmed = confirm(
           action === "delete"
             ? "Delete this report permanently? This also removes its claims and photo."
-            : `Are you sure you want to ${action} this report?`
+            : action === "return"
+              ? "Mark this item as returned? Any pending claims on it will be closed."
+              : `Are you sure you want to ${action} this report?`
         );
 
         if (!confirmed) return;
@@ -1240,7 +1342,7 @@ async function renderAdminItemsTable() {
             throw new Error(await result.text());
           }
 
-          alert(`Report ${action}d successfully!`);
+          alert(`Report ${actionPastTense(action)} successfully!`);
           await renderAdminItemsTable();
 
         } catch (error) {
@@ -1276,34 +1378,142 @@ async function renderAdminUsersTable() {
         if (users.length === 0) {
             body.innerHTML = `
                 <tr>
-                    <td colspan="6">No registered users found.</td>
+                    <td colspan="7">No registered users found.</td>
                 </tr>
             `;
             return;
         }
 
-        body.innerHTML = users.map(user => `
+        const myEmail = (localStorage.getItem("returnoUserEmail") || "").toLowerCase();
+
+        body.innerHTML = users.map(user => {
+            const isAdmin = String(user.role || "").toUpperCase() === "ADMIN";
+            const isMe = String(user.email || "").toLowerCase() === myEmail;
+
+            return `
             <tr>
-                <td>${user.studentId || "—"}</td>
-                <td>${user.fullName || "—"}</td>
-                <td>${user.course || "—"}</td>
-                <td>${user.email || "—"}</td>
-                <td>${user.role || "—"}</td>
+                <td>${escapeHtml(user.studentId) || "—"}</td>
+                <td>${escapeHtml(user.fullName) || "—"}</td>
+                <td>${escapeHtml(user.course) || "—"}</td>
+                <td>${escapeHtml(user.email) || "—"}</td>
+                <td>${escapeHtml(user.role) || "—"}</td>
                 <td>
                     <span class="badge badge-approved">Registered</span>
                 </td>
+                <td>
+                    ${
+                        isMe
+                            ? `<span class="muted">You</span>`
+                            : `<button class="btn ${isAdmin ? "btn-danger" : "btn-primary"} btn-sm"
+                                data-role-action="${isAdmin ? "STUDENT" : "ADMIN"}"
+                                data-id="${user.id}">
+                                ${isAdmin ? "Remove Admin" : "Make Admin"}
+                              </button>`
+                    }
+                </td>
             </tr>
-        `).join("");
+        `;
+        }).join("");
+
+        body.onclick = async (e) => {
+            const button = e.target.closest("button[data-role-action]");
+            if (!button) return;
+
+            const id = button.dataset.id;
+            const newRole = button.dataset.roleAction;
+            const person = users.find(u => String(u.id) === String(id));
+            const name = person ? person.fullName : "this user";
+
+            const confirmed = confirm(
+                newRole === "ADMIN"
+                    ? `Make ${name} an admin? They will be able to approve reports and claims and manage users.`
+                    : `Remove admin access from ${name}?`
+            );
+
+            if (!confirmed) return;
+
+            button.disabled = true;
+
+            try {
+                const result = await fetch(
+                    `https://returno-deployment-production.up.railway.app/api/users/${id}/role`,
+                    {
+                        method: "PUT",
+                        credentials: "include",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ role: newRole })
+                    }
+                );
+
+                const message = await result.text();
+
+                if (!result.ok) {
+                    throw new Error(message);
+                }
+
+                alert(message);
+                await renderAdminUsersTable();
+
+            } catch (error) {
+                alert("Failed to update role: " + error.message);
+                button.disabled = false;
+            }
+        };
 
     } catch (error) {
         console.error("Error loading users:", error);
 
         body.innerHTML = `
             <tr>
-                <td colspan="6">Unable to load registered users.</td>
+                <td colspan="7">Unable to load registered users.</td>
             </tr>
         `;
     }
+}
+
+async function renderAdminMatches() {
+  const body = document.getElementById("admin-matches");
+  if (!body) return;
+
+  try {
+    const response = await fetch(
+      "https://returno-deployment-production.up.railway.app/api/items/matches",
+      { credentials: "include" }
+    );
+
+    if (!response.ok) {
+      throw new Error("Unable to load suggested matches.");
+    }
+
+    const matches = await response.json();
+
+    if (matches.length === 0) {
+      body.innerHTML = `
+        <tr><td colspan="3">No suggested matches right now.</td></tr>
+      `;
+      return;
+    }
+
+    body.innerHTML = matches.map(m => `
+      <tr>
+        <td>
+          <a href="../item-details.html?id=${encodeURIComponent(m.lostId)}">${escapeHtml(m.lostName)}</a><br>
+          <span class="muted">${escapeHtml(m.lostReporter)}</span>
+        </td>
+        <td>
+          <a href="../item-details.html?id=${encodeURIComponent(m.foundId)}">${escapeHtml(m.foundName)}</a><br>
+          <span class="muted">${escapeHtml(m.foundLocation)}</span>
+        </td>
+        <td>${Number(m.score)}%</td>
+      </tr>
+    `).join("");
+
+  } catch (error) {
+    console.error("Error loading suggested matches:", error);
+    body.innerHTML = `
+      <tr><td colspan="3">Unable to load suggested matches.</td></tr>
+    `;
+  }
 }
 
 /* -------------------- 12. Init -------------------- */
@@ -1341,6 +1551,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Admin pages
   renderAdminDashboard();
+  renderAdminMatches();
   renderAdminReportsTable();
   renderAdminClaimsTable();
   renderAdminItemsTable();

@@ -252,6 +252,15 @@ public class ClaimController {
                 "Your claim for " + item.getItemName()
                         + " has been approved.");
 
+        // Let the student who found the item know it has been claimed.
+
+        if (item.getReporter() != null) {
+            createClaimNotification(
+                    item.getReporter(),
+                    "A claim for your found item " + item.getItemName()
+                            + " has been approved. The OSA office will coordinate the return.");
+        }
+
         return ResponseEntity.ok("Claim approved successfully.");
     }
 
