@@ -11,6 +11,7 @@ import com.mabini.lost_found_backend.repository.ItemPhotoRepository;
 import com.mabini.lost_found_backend.repository.ItemRepository;
 import com.mabini.lost_found_backend.repository.UserRepository;
 import com.mabini.lost_found_backend.repository.NotificationRepository;
+import com.mabini.lost_found_backend.service.MatchService;
 
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -51,6 +52,7 @@ public class ItemController {
     private final NotificationRepository notificationRepository;
     private final ClaimRepository claimRepository;
     private final ItemPhotoRepository itemPhotoRepository;
+    private final MatchService matchService;
 
     private static final long MAX_PHOTO_SIZE = 5 * 1024 * 1024;
 
@@ -59,8 +61,10 @@ public class ItemController {
             UserRepository userRepository,
             NotificationRepository notificationRepository,
             ClaimRepository claimRepository,
-            ItemPhotoRepository itemPhotoRepository) {
+            ItemPhotoRepository itemPhotoRepository,
+            MatchService matchService) {
 
+        this.matchService = matchService;
         this.claimRepository = claimRepository;
         this.itemPhotoRepository = itemPhotoRepository;
         this.itemRepository = itemRepository;
@@ -315,6 +319,7 @@ public class ItemController {
 
     @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("/{id}/approve")
+    @Transactional
     public ResponseEntity<?> approveItem(@PathVariable Long id) {
 
         Optional<Item> foundItem = itemRepository.findById(id);
@@ -344,6 +349,9 @@ public class ItemController {
                         + " has been approved.");
 
         notificationRepository.save(notification);
+
+        // Tell the right students about possible lost/found matches.
+        notifyMatches(item);
 
         return ResponseEntity.ok(
                 "Item report approved successfully.");
@@ -443,6 +451,209 @@ public class ItemController {
         itemRepository.delete(item);
 
         return ResponseEntity.ok("Report deleted successfully.");
+    }
+
+    // MARK AN ITEM AS RETURNED
+    // Used when the owner has received the item (lost or found report).
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @PutMapping("/{id}/return")
+    @Transactional
+    public ResponseEntity<?> returnItem(@PathVariable Long id) {
+
+        Optional<Item> foundItem = itemRepository.findById(id);
+
+        if (foundItem.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+
+        Item item = foundItem.get();
+
+        if (!"APPROVED".equals(item.getStatus())
+                && !"CLAIMED".equals(item.getStatus())) {
+
+            return ResponseEntity.badRequest()
+                    .body("Only approved or claimed items can be marked as returned.");
+        }
+
+        item.setStatus("RETURNED");
+        itemRepository.save(item);
+
+        Notification notification = new Notification();
+
+        notification.setUser(item.getReporter());
+        notification.setType("status");
+        notification.setTitle("Item Returned");
+        notification.setMessage(
+                "Your " + item.getReportType().toLowerCase()
+                        + " report for " + item.getItemName()
+                        + " has been marked as returned. Thank you for using Returno!");
+
+        notificationRepository.save(notification);
+
+        // Close any claims that are still waiting on this item.
+
+        for (com.mabini.lost_found_backend.entity.Claim claim
+                : claimRepository.findByItem(item)) {
+
+            if ("PENDING".equalsIgnoreCase(claim.getStatus())) {
+
+                claim.setStatus("REJECTED");
+                claimRepository.save(claim);
+
+                Notification claimNotice = new Notification();
+
+                claimNotice.setUser(claim.getClaimant());
+                claimNotice.setType("claim");
+                claimNotice.setTitle("Claim Update");
+                claimNotice.setMessage(
+                        "Your claim for " + item.getItemName()
+                                + " was closed because the item has already been returned.");
+
+                notificationRepository.save(claimNotice);
+            }
+        }
+
+        return ResponseEntity.ok("Item marked as returned.");
+    }
+
+    // SUGGESTED LOST/FOUND MATCHES - ADMIN ONLY
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/matches")
+    @Transactional(readOnly = true)
+    public ResponseEntity<List<Map<String, Object>>> getSuggestedMatches() {
+
+        List<Map<String, Object>> result = new ArrayList<>();
+
+        for (MatchService.Match match : matchService.findAllMatches()) {
+
+            if (result.size() >= 20) {
+                break;
+            }
+
+            Map<String, Object> data = new HashMap<>();
+
+            data.put("lostId", match.getLost().getId());
+            data.put("lostName", match.getLost().getItemName());
+            data.put("lostReporter",
+                    match.getLost().getReporter().getFullName());
+            data.put("foundId", match.getFound().getId());
+            data.put("foundName", match.getFound().getItemName());
+            data.put("foundLocation", match.getFound().getLocation());
+            data.put("score", match.getScore());
+
+            result.add(data);
+        }
+
+        return ResponseEntity.ok(result);
+    }
+
+    // POSSIBLE FOUND ITEMS FOR ONE LOST REPORT
+    // Only the student who reported it, or an admin, can see these.
+
+    @GetMapping("/{id}/matches")
+    @Transactional(readOnly = true)
+    public ResponseEntity<?> getItemMatches(
+            @PathVariable Long id,
+            Authentication authentication) {
+
+        if (authentication == null) {
+            return ResponseEntity.status(401).build();
+        }
+
+        Optional<Item> foundItem = itemRepository.findById(id);
+
+        if (foundItem.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+
+        Item item = foundItem.get();
+
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
+
+        boolean isReporter = item.getReporter() != null
+                && item.getReporter().getEmail() != null
+                && item.getReporter().getEmail()
+                        .equalsIgnoreCase(authentication.getName());
+
+        if (!isAdmin && !isReporter) {
+            return ResponseEntity.status(403)
+                    .body("You are not allowed to view these matches.");
+        }
+
+        List<Map<String, Object>> result = new ArrayList<>();
+
+        if (!"LOST".equals(item.getReportType())
+                || !"APPROVED".equals(item.getStatus())) {
+
+            return ResponseEntity.ok(result);
+        }
+
+        for (MatchService.Match match : matchService.findMatchesForLost(item)) {
+
+            if (result.size() >= 5) {
+                break;
+            }
+
+            Item found = match.getFound();
+
+            Map<String, Object> data = new HashMap<>();
+
+            data.put("id", found.getId());
+            data.put("itemName", found.getItemName());
+            data.put("location", found.getLocation());
+            data.put("itemDate", found.getItemDate());
+            data.put("score", match.getScore());
+
+            result.add(data);
+        }
+
+        return ResponseEntity.ok(result);
+    }
+
+    // TELL STUDENTS ABOUT POSSIBLE MATCHES WHEN A REPORT IS APPROVED
+    // - A lost report is approved: its reporter hears about found items.
+    // - A found report is approved: reporters of matching lost reports hear.
+
+    private void notifyMatches(Item approved) {
+
+        boolean approvedIsLost = "LOST".equalsIgnoreCase(approved.getReportType());
+
+        List<MatchService.Match> matches = approvedIsLost
+                ? matchService.findMatchesForLost(approved)
+                : matchService.findMatchesForFound(approved);
+
+        int limit = approvedIsLost ? 3 : 10;
+        int sent = 0;
+
+        for (MatchService.Match match : matches) {
+
+            if (sent >= limit) {
+                break;
+            }
+
+            Item lost = match.getLost();
+            Item found = match.getFound();
+
+            Notification notification = new Notification();
+
+            notification.setUser(lost.getReporter());
+            notification.setType("match");
+            notification.setTitle("Possible Match");
+            notification.setMessage(
+                    (approvedIsLost
+                            ? "A found item may match your lost report for "
+                            : "A newly reported found item may match your lost report for ")
+                            + lost.getItemName() + ": "
+                            + found.getItemName()
+                            + " (found at " + found.getLocation()
+                            + "). Check the Found Items page.");
+
+            notificationRepository.save(notification);
+            sent++;
+        }
     }
 
     // ADMIN REPORTS

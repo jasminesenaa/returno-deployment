@@ -11,7 +11,9 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.context.SecurityContextRepository;
+import com.mabini.lost_found_backend.repository.UserRepository;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -28,7 +30,8 @@ public class SecurityConfig {
         @Bean
         public SecurityFilterChain securityFilterChain(
                         HttpSecurity http,
-                        SecurityContextRepository securityContextRepository) throws Exception {
+                        SecurityContextRepository securityContextRepository,
+                        UserRepository userRepository) throws Exception {
 
                 CookieCsrfTokenRepository csrfTokenRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
                 csrfTokenRepository.setCookieCustomizer(cookie -> cookie.sameSite("None").secure(true));
@@ -55,6 +58,12 @@ public class SecurityConfig {
                                                 .anyRequest().authenticated())
                                 .formLogin(form -> form.disable())
                                 .httpBasic(basic -> basic.disable());
+
+                // Re-read the role from the database on every request, so
+                // promoting or demoting an admin takes effect immediately.
+                http.addFilterAfter(
+                                new RoleSyncFilter(userRepository),
+                                SecurityContextHolderFilter.class);
 
                 return http.build();
         }

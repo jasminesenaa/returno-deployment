@@ -1,7 +1,9 @@
 
 package com.mabini.lost_found_backend.controller;
 
+import com.mabini.lost_found_backend.entity.Notification;
 import com.mabini.lost_found_backend.entity.User;
+import com.mabini.lost_found_backend.repository.NotificationRepository;
 import com.mabini.lost_found_backend.repository.UserRepository;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -10,6 +12,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -31,15 +34,18 @@ import java.util.Map;
 public class UserController {
 
     private final UserRepository userRepository;
+    private final NotificationRepository notificationRepository;
     private final PasswordEncoder passwordEncoder;
     private final SecurityContextRepository securityContextRepository;
 
     public UserController(
             UserRepository userRepository,
+            NotificationRepository notificationRepository,
             PasswordEncoder passwordEncoder,
             SecurityContextRepository securityContextRepository) {
 
         this.userRepository = userRepository;
+        this.notificationRepository = notificationRepository;
         this.passwordEncoder = passwordEncoder;
         this.securityContextRepository = securityContextRepository;
     }
@@ -68,6 +74,77 @@ public class UserController {
                 .toList();
 
         return ResponseEntity.ok(users);
+    }
+
+    // MAKE A USER AN ADMIN, OR REMOVE ADMIN ACCESS - ADMIN ONLY
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @PutMapping("/{id}/role")
+    @Transactional
+    public ResponseEntity<?> updateUserRole(
+            @PathVariable Long id,
+            @RequestBody Map<String, String> request,
+            Authentication authentication) {
+
+        String newRole = request.get("role") == null
+                ? ""
+                : request.get("role").trim().toUpperCase();
+
+        if (!newRole.equals("ADMIN") && !newRole.equals("STUDENT")) {
+            return ResponseEntity.badRequest()
+                    .body("Role must be ADMIN or STUDENT.");
+        }
+
+        User target = userRepository.findById(id).orElse(null);
+
+        if (target == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("User not found.");
+        }
+
+        // An admin cannot change their own role (prevents lock-out).
+
+        if (target.getEmail().equalsIgnoreCase(authentication.getName())) {
+            return ResponseEntity.badRequest()
+                    .body("You cannot change your own role.");
+        }
+
+        String currentRole = target.getRole() == null
+                ? "STUDENT"
+                : target.getRole().trim().toUpperCase();
+
+        if (currentRole.equals(newRole)) {
+            return ResponseEntity.badRequest()
+                    .body("This user is already " + newRole.toLowerCase() + ".");
+        }
+
+        // There must always be at least one admin.
+
+        if (currentRole.equals("ADMIN")
+                && userRepository.findByRoleIgnoreCase("ADMIN").size() <= 1) {
+
+            return ResponseEntity.badRequest()
+                    .body("At least one admin must remain.");
+        }
+
+        target.setRole(newRole);
+        userRepository.save(target);
+
+        Notification notification = new Notification();
+
+        notification.setUser(target);
+        notification.setType("role");
+        notification.setTitle("Account Role Updated");
+        notification.setMessage(
+                newRole.equals("ADMIN")
+                        ? "You have been made an admin. Log out and log in again to open the admin dashboard."
+                        : "Your admin access has been removed. You are now a student account.");
+
+        notificationRepository.save(notification);
+
+        return ResponseEntity.ok(
+                target.getFullName() + " is now "
+                        + (newRole.equals("ADMIN") ? "an admin." : "a student."));
     }
 
     // GET OWN USER PROFILE
