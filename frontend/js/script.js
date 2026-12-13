@@ -469,7 +469,7 @@ async function setupItemListing(fixedType) {
 
       const photoHTML = item.photoPath
         ? `<img src="https://returno-deployment-production.up.railway.app/api/items/${item.id}/photo"
-                alt="${item.itemName}"
+                alt="${escapeHtml(item.itemName)}"
                 class="detail-photo"
                 style="width:100%; max-height:300px; object-fit:contain;"
                 onerror="this.outerHTML='<div class=&quot;detail-photo&quot;>📦</div>'">`
@@ -488,12 +488,12 @@ async function setupItemListing(fixedType) {
         <div class="info-list">
           <div class="info-row">
             <span class="label">Category</span>
-            <span class="value">${item.category || "—"}</span>
+            <span class="value">${escapeHtml(item.category) || "—"}</span>
           </div>
 
           <div class="info-row">
             <span class="label">Location</span>
-            <span class="value">${item.location || "—"}</span>
+            <span class="value">${escapeHtml(item.location) || "—"}</span>
           </div>
 
           <div class="info-row">
@@ -503,7 +503,7 @@ async function setupItemListing(fixedType) {
 
           <div class="info-row">
             <span class="label">Description</span>
-            <span class="value">${item.description || "—"}</span>
+            <span class="value">${escapeHtml(item.description) || "—"}</span>
           </div>
         </div>
 
@@ -1070,12 +1070,17 @@ async function renderAdminReportsTable() {
 
     body.innerHTML = reports.map((r) => `
       <tr>
-        <td>${r.itemName}</td>
-        <td>${r.reporterName}</td>
+        <td>${escapeHtml(r.itemName)}</td>
+        <td>${escapeHtml(r.reporterName)}</td>
         <td>${typeBadge(r.reportType)}</td>
         <td>${formatDate(r.itemDate)}</td>
         <td>${statusBadge(r.status)}</td>
         <td class="row-actions">
+          <a class="btn btn-secondary btn-sm"
+            href="../item-details.html?id=${encodeURIComponent(r.id)}">
+            View
+          </a>
+
           <button class="btn btn-primary btn-sm"
             data-action="approve" data-id="${r.id}"
             ${r.status !== "PENDING" ? "disabled" : ""}>
@@ -1275,6 +1280,10 @@ async function renderAdminItemsTable() {
             <td>${formatDate(item.itemDate)}</td>
             <td>${statusBadge(status)}</td>
             <td class="row-actions">
+              <a class="btn btn-secondary btn-sm"
+                href="../item-details.html?id=${encodeURIComponent(item.id)}">
+                View
+              </a>
               ${
                 status === "pending"
                   ? `
