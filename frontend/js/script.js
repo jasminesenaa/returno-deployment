@@ -341,6 +341,10 @@ async function setupItemListing(fixedType) {
   const locationFilter = document.getElementById("location-filter");
   const dateFilter = document.getElementById("date-filter");
 
+  // "Newest first / Oldest first" dropdown, placed above the filter bar.
+  getSortOrder(document.querySelector(".filter-bar"), () => applyFilters());
+  const sortSelect = document.getElementById("sort-order") || { value: "newest" };
+
   container.innerHTML = "<p>Loading items...</p>";
 
   let allItems = [];
@@ -363,6 +367,7 @@ async function setupItemListing(fixedType) {
       type: item.reportType.toLowerCase(),
       location: item.location,
       date: item.itemDate,
+      createdAt: item.createdAt,
       status: item.status.toLowerCase(),
       photoPath: item.photoPath
     }));
@@ -424,6 +429,10 @@ async function setupItemListing(fixedType) {
         (item) => item.date === date
       );
     }
+
+    results = sortByNewest(
+      results, (item) => item.createdAt, (item) => item.id, sortSelect.value
+    );
 
     renderItemCards(container, results);
       }
@@ -525,6 +534,11 @@ async function setupItemListing(fixedType) {
   </div>
       `;
 
+      // Admins also see who made the report (see the function below).
+      if (String(localStorage.getItem("returnoUserRole") || "").toUpperCase() === "ADMIN") {
+        renderReporterDetails(item.id, container);
+      }
+
       if (item.reportType === "LOST") {
         renderPossibleMatches(item.id, container);
       }
@@ -540,6 +554,62 @@ async function setupItemListing(fixedType) {
 
 // Shows approved found items that look like the student's own lost report.
 // The server only answers for the reporter (or an admin); others get nothing.
+// Admin only: the full details of the student who made the report.
+// Claims are settled at the OSA office and students are contacted by
+// their registered email, so admins need these details.
+async function renderReporterDetails(itemId, container) {
+  try {
+    const response = await fetch(
+      `https://returno-deployment-production.up.railway.app/api/items/${encodeURIComponent(itemId)}/reporter`,
+      { credentials: "include" }
+    );
+
+    if (!response.ok) return;
+
+    const person = await response.json();
+
+    const html = `
+      <div style="margin:24px 0;">
+        <h3 style="margin-bottom:4px;">Reporter details</h3>
+        <p class="muted" style="margin-bottom:12px;">Visible to admins only.</p>
+        <div class="info-list">
+          <div class="info-row">
+            <span class="label">Name</span>
+            <span class="value">${escapeHtml(person.fullName) || "—"}</span>
+          </div>
+          <div class="info-row">
+            <span class="label">Student ID</span>
+            <span class="value">${escapeHtml(person.studentId) || "—"}</span>
+          </div>
+          <div class="info-row">
+            <span class="label">Course</span>
+            <span class="value">${escapeHtml(person.course) || "—"}</span>
+          </div>
+          <div class="info-row">
+            <span class="label">Email</span>
+            <span class="value">${escapeHtml(person.email) || "—"}</span>
+          </div>
+        </div>
+      </div>
+    `;
+
+    // The safety note for students does not apply to admins.
+    const hint = container.querySelector("p.hint");
+    if (hint) hint.remove();
+
+    const actions = container.querySelector(".form-actions");
+
+    if (actions) {
+      actions.insertAdjacentHTML("beforebegin", html);
+    } else {
+      container.insertAdjacentHTML("beforeend", html);
+    }
+
+  } catch (error) {
+    console.error("Error loading reporter details:", error);
+  }
+}
+
 async function renderPossibleMatches(itemId, container) {
   try {
     const response = await fetch(
@@ -665,11 +735,13 @@ async function renderMyClaimsTable() {
       return;
     }
 
-    body.innerHTML = claims
+    const order = getSortOrder(body.closest(".table-wrap"), renderMyClaimsTable);
+
+    body.innerHTML = sortByNewest(claims, (c) => c.claimDate, (c) => c.id, order)
       .map(
         (c) => `
         <tr>
-          <td>${c.itemName}</td>
+          <td>${escapeHtml(c.itemName)}</td>
           <td>${formatDate(c.claimDate)}</td>
           <td>${statusBadge(c.status)}</td>
           <td>${formatDate(c.lastUpdate)}</td>
@@ -711,6 +783,74 @@ function escapeHtml(value) {
   return div.innerHTML.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
+/* -------------------- Sorting + contact helpers -------------------- */
+
+// Date text -> number (0 when missing), so rows can be compared.
+function timeValue(value) {
+  const time = Date.parse(value);
+  return Number.isNaN(time) ? 0 : time;
+}
+
+// Returns a sorted COPY of the list. Newest first by default.
+// getTime gives a row's date, getId breaks ties (a bigger id is newer).
+function sortByNewest(list, getTime, getId, order) {
+  const direction = order === "oldest" ? 1 : -1;
+
+  return [...list].sort((a, b) => {
+    const byTime = timeValue(getTime(a)) - timeValue(getTime(b));
+    if (byTime !== 0) return direction * byTime;
+    return direction * ((getId(a) || 0) - (getId(b) || 0));
+  });
+}
+
+// A "Newest first / Oldest first" dropdown.
+function createSortSelect(id) {
+  const select = document.createElement("select");
+  select.id = id;
+  select.setAttribute("aria-label", "Sort order");
+  select.innerHTML = `
+    <option value="newest">Newest first</option>
+    <option value="oldest">Oldest first</option>`;
+  return select;
+}
+
+// Adds the dropdown above a table or list (only once) and returns the
+// order that is chosen right now. onChange draws the list again.
+function getSortOrder(anchor, onChange, id = "sort-order") {
+  let select = document.getElementById(id);
+
+  if (!select && anchor && anchor.parentNode) {
+    const wrap = document.createElement("div");
+    wrap.style.cssText =
+      "display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-bottom:12px;";
+
+    const label = document.createElement("label");
+    label.setAttribute("for", id);
+    label.className = "muted";
+    label.style.cssText = "font-size:14px; white-space:nowrap;";
+    label.textContent = "Sort by";
+
+    select = createSortSelect(id);
+    select.style.width = "auto";
+    select.addEventListener("change", onChange);
+
+    wrap.append(label, select);
+    anchor.parentNode.insertBefore(wrap, anchor);
+  }
+
+  return select ? select.value : "newest";
+}
+
+// Small grey lines under a person's name: student ID, course and email.
+function contactLines(studentId, course, email) {
+  const idCourse = [studentId, course].filter(Boolean).map(escapeHtml).join(" · ");
+
+  return `
+    ${idCourse ? `<div class="muted" style="font-size:13px;">${idCourse}</div>` : ""}
+    ${email ? `<div class="muted" style="font-size:13px;">${escapeHtml(email)}</div>` : ""}
+  `;
+}
+
 async function renderNotifications() {
   const list = document.getElementById("notifications-list");
   if (!list) return;
@@ -741,7 +881,11 @@ async function renderNotifications() {
       return;
     }
 
-    list.innerHTML = notifications.map(n => {
+    const order = getSortOrder(list, renderNotifications);
+
+    list.innerHTML = sortByNewest(
+      notifications, n => n.createdAt, n => n.id, order
+    ).map(n => {
       const date = n.createdAt
         ? new Date(n.createdAt).toLocaleString()
         : "";
@@ -1093,10 +1237,17 @@ async function renderAdminReportsTable() {
       return;
     }
 
-    body.innerHTML = reports.map((r) => `
+    const order = getSortOrder(body.closest(".table-wrap"), renderAdminReportsTable);
+
+    body.innerHTML = sortByNewest(
+      reports, (r) => r.createdAt, (r) => r.id, order
+    ).map((r) => `
       <tr>
         <td>${escapeHtml(r.itemName)}</td>
-        <td>${escapeHtml(r.reporterName)}</td>
+        <td>
+          ${escapeHtml(r.reporterName)}
+          ${contactLines(r.reporterStudentId, r.reporterCourse, r.reporterEmail)}
+        </td>
         <td>${typeBadge(r.reportType)}</td>
         <td>${formatDate(r.itemDate)}</td>
         <td>${statusBadge(r.status)}</td>
@@ -1194,10 +1345,28 @@ async function renderAdminClaimsTable() {
             return;
         }
 
-        body.innerHTML = claims.map(claim => `
+        const order = getSortOrder(body.closest(".table-wrap"), renderAdminClaimsTable);
+
+        body.innerHTML = sortByNewest(
+            claims, (claim) => claim.claimDate, (claim) => claim.id, order
+        ).map(claim => `
             <tr>
-                <td>${claim.itemName || "Unknown Item"}</td>
-                <td>${claim.claimantName || "Unknown Student"}</td>
+                <td>
+                    ${escapeHtml(claim.itemName || "Unknown Item")}
+                    <details style="margin-top:6px;">
+                        <summary style="cursor:pointer; font-size:13px;">Claim details</summary>
+                        <div style="font-size:13px; margin-top:6px;">
+                            <div><strong>Verification:</strong> ${escapeHtml(claim.verification) || "—"}</div>
+                            <div><strong>Why it is theirs:</strong> ${escapeHtml(claim.claimReason) || "—"}</div>
+                            <div style="margin-top:6px;"><strong>Found by:</strong> ${escapeHtml(claim.finderName) || "—"}</div>
+                            ${contactLines(claim.finderStudentId, claim.finderCourse, claim.finderEmail)}
+                        </div>
+                    </details>
+                </td>
+                <td>
+                    ${escapeHtml(claim.claimantName || "Unknown Student")}
+                    ${contactLines(claim.claimantStudentId, claim.claimantCourse, claim.claimantEmail)}
+                </td>
                 <td>${claim.claimDate
                     ? new Date(claim.claimDate).toLocaleDateString()
                     : "—"
@@ -1293,7 +1462,11 @@ async function renderAdminItemsTable() {
 
       const items = await response.json();
 
-      body.innerHTML = items.map((item) => {
+      const order = getSortOrder(body.closest(".table-wrap"), renderAdminItemsTable);
+
+      body.innerHTML = sortByNewest(
+        items, (item) => item.createdAt, (item) => item.id, order
+      ).map((item) => {
         const status = item.status.toLowerCase();
         const type = item.reportType.toLowerCase();
 
@@ -1420,7 +1593,12 @@ async function renderAdminUsersTable() {
 
         const myEmail = (localStorage.getItem("returnoUserEmail") || "").toLowerCase();
 
-        body.innerHTML = users.map(user => {
+        // Users have no sign-up date, so a bigger id means a newer account.
+        const order = getSortOrder(body.closest(".table-wrap"), renderAdminUsersTable);
+
+        body.innerHTML = sortByNewest(
+            users, () => 0, (user) => user.id, order
+        ).map(user => {
             const isAdmin = String(user.role || "").toUpperCase() === "ADMIN";
             const isMe = String(user.email || "").toLowerCase() === myEmail;
 

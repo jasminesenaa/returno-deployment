@@ -202,6 +202,25 @@ public class ClaimController {
                             claim.getClaimant().getFullName());
                     data.put("claimantEmail",
                             claim.getClaimant().getEmail());
+                    data.put("claimantStudentId",
+                            claim.getClaimant().getStudentId());
+                    data.put("claimantCourse",
+                            claim.getClaimant().getCourse());
+                    data.put("verification",
+                            claim.getVerificationQuestion());
+                    data.put("claimReason", claim.getClaimReason());
+
+                    // The student who found the item (holds or handed it in).
+
+                    User finder = claim.getItem().getReporter();
+
+                    if (finder != null) {
+                        data.put("finderName", finder.getFullName());
+                        data.put("finderStudentId", finder.getStudentId());
+                        data.put("finderCourse", finder.getCourse());
+                        data.put("finderEmail", finder.getEmail());
+                    }
+
                     data.put("claimDate", claim.getCreatedAt());
                     data.put("status", claim.getStatus());
                     data.put("lastUpdate", claim.getUpdatedAt());

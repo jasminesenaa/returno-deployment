@@ -17,12 +17,17 @@ import java.util.Set;
  * reports. Each pair gets a score from 0 to 100. Only pairs that reach
  * MIN_SCORE are suggested.
  *
- * Scoring (a pair must share the same category and at least one word):
- *   category matches ........ 40
+ * Scoring (a pair must share at least one word):
+ *   category matches ........ 40 (0 if the categories are different)
  *   item name similarity .... up to 30
  *   description similarity .. up to 15
  *   same location ........... 10 (5 if one location contains the other)
  *   dates close together .... up to 5
+ *
+ * A different category does not rule a pair out. It only loses the 40
+ * category points, so such a pair reaches MIN_SCORE only when everything
+ * else (name, description, location and date) matches closely, because the
+ * other parts add up to 60 at most.
  */
 @Service
 public class MatchService {
@@ -149,10 +154,6 @@ public class MatchService {
 
     public int score(Item lost, Item found) {
 
-        if (!sameText(lost.getCategory(), found.getCategory())) {
-            return 0;
-        }
-
         Set<String> lostName = words(lost.getItemName());
         Set<String> foundName = words(found.getItemName());
 
@@ -169,13 +170,15 @@ public class MatchService {
         double nameSimilarity = similarity(lostName, foundName);
         double textSimilarity = similarity(lostText, foundText);
 
-        // The category alone is not enough. They must share a word.
+        // They must share at least one word.
 
         if (nameSimilarity == 0 && textSimilarity == 0) {
             return 0;
         }
 
-        int total = 40;
+        // Category points: 40 when the categories are the same, otherwise 0.
+
+        int total = sameText(lost.getCategory(), found.getCategory()) ? 40 : 0;
 
         total += (int) Math.round(nameSimilarity * 30);
         total += (int) Math.round(textSimilarity * 15);

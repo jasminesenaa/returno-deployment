@@ -649,11 +649,39 @@ public class ItemController {
                             + lost.getItemName() + ": "
                             + found.getItemName()
                             + " (found at " + found.getLocation()
-                            + "). Check the Found Items page.");
+                            + "). Match score: " + match.getScore()
+                            + "%. Check the Found Items page.");
 
             notificationRepository.save(notification);
             sent++;
         }
+    }
+
+    // FULL DETAILS OF THE STUDENT WHO MADE A REPORT - ADMIN ONLY
+    // Claims are settled at the OSA office and students are contacted
+    // through their registered email, so admins need these details.
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/{id}/reporter")
+    @Transactional(readOnly = true)
+    public ResponseEntity<?> getReporterDetails(@PathVariable Long id) {
+
+        Optional<Item> foundItem = itemRepository.findById(id);
+
+        if (foundItem.isEmpty() || foundItem.get().getReporter() == null) {
+            return ResponseEntity.notFound().build();
+        }
+
+        User reporter = foundItem.get().getReporter();
+
+        Map<String, Object> data = new HashMap<>();
+
+        data.put("fullName", reporter.getFullName());
+        data.put("studentId", reporter.getStudentId());
+        data.put("course", reporter.getCourse());
+        data.put("email", reporter.getEmail());
+
+        return ResponseEntity.ok(data);
     }
 
     // ADMIN REPORTS
@@ -676,6 +704,9 @@ public class ItemController {
             report.put("itemDate", item.getItemDate());
             report.put("status", item.getStatus());
             report.put("reporterName", item.getReporter().getFullName());
+            report.put("reporterStudentId", item.getReporter().getStudentId());
+            report.put("reporterCourse", item.getReporter().getCourse());
+            report.put("reporterEmail", item.getReporter().getEmail());
             report.put("createdAt", item.getCreatedAt());
 
             reports.add(report);
