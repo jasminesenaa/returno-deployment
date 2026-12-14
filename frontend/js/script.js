@@ -774,17 +774,42 @@ function setupImagePreview() {
   const uploadBox = document.getElementById("upload-box");
   if (!input || !preview) return;
 
+  // A "Remove photo" button, placed right under the preview.
+  const removeButton = document.createElement("button");
+  removeButton.type = "button";
+  removeButton.id = "photo-remove";
+  removeButton.className = "btn btn-secondary btn-sm";
+  removeButton.textContent = "Remove photo";
+  removeButton.style.display = "none";
+  removeButton.style.marginTop = "10px";
+  preview.insertAdjacentElement("afterend", removeButton);
+
+  function clearPhoto() {
+    input.value = "";               // forget the chosen file
+    preview.removeAttribute("src");
+    preview.style.display = "none";
+    removeButton.style.display = "none";
+  }
+
   input.addEventListener("change", () => {
     const file = input.files[0];
-    if (!file) return;
+
+    // No file (the picker was cancelled): clear any old preview too.
+    if (!file) {
+      clearPhoto();
+      return;
+    }
 
     const reader = new FileReader();
     reader.onload = (e) => {
       preview.src = e.target.result;
       preview.style.display = "block";
+      removeButton.style.display = "inline-block";
     };
     reader.readAsDataURL(file);
   });
+
+  removeButton.addEventListener("click", clearPhoto);
 }
 
 /* -------------------- 10. Profile -------------------- */
