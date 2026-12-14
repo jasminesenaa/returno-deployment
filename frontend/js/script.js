@@ -803,33 +803,139 @@ function sortByNewest(list, getTime, getId, order) {
   });
 }
 
-// Builds table rows with a heading row for LOST and another for FOUND,
-// so lost and found reports are never mixed in one list. Each group is
-// sorted on its own.
-function groupByType(list, getType, makeRow, colspan, getTime, getId, order) {
-  return ["LOST", "FOUND"].map((type) => {
-    const group = sortByNewest(
-      list.filter((entry) => String(getType(entry)).toUpperCase() === type),
-      getTime, getId, order
+// ---- Admin lists: Lost / Found tabs, search, status filter, pages ----
+
+const ADMIN_PAGE_SIZE = 10;
+const adminListStates = {};   // remembered while the admin approves, rejects...
+
+// Draws one admin table. Lost and Found are separate tabs, the list can be
+// searched and filtered by status, and only 10 rows show at a time.
+// options: body, list, makeRow, colspan, searchText(entry), getType, getStatus,
+//          getTime, getId, placeholder
+function drawTypedList(key, options) {
+  const state = adminListStates[key] || (adminListStates[key] = {
+    type: "LOST", status: "all", query: "", order: "newest", page: 1
+  });
+
+  const tableWrap = options.body.closest(".table-wrap");
+  const redraw = () => drawTypedList(key, options);
+
+  // The toolbar above the table (made once).
+  let bar = document.getElementById("admin-toolbar");
+
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "admin-toolbar";
+    bar.innerHTML = `
+      <div style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;">
+        <button type="button" class="btn" data-tab="LOST"></button>
+        <button type="button" class="btn" data-tab="FOUND"></button>
+      </div>
+      <div class="filter-bar" style="margin-bottom:16px;">
+        <div class="search-input-wrap">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="admin-search" placeholder="${escapeHtml(options.placeholder)}" />
+        </div>
+        <select id="admin-status" aria-label="Status">
+          <option value="all">All statuses</option>
+          <option value="pending">Pending</option>
+          <option value="approved">Approved</option>
+          <option value="rejected">Rejected</option>
+          <option value="claimed">Claimed</option>
+          <option value="returned">Returned</option>
+        </select>
+        <select id="admin-order" aria-label="Sort order">
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+        </select>
+      </div>`;
+    tableWrap.parentNode.insertBefore(bar, tableWrap);
+
+    const pager = document.createElement("div");
+    pager.id = "admin-pager";
+    pager.style.cssText =
+      "display:flex; justify-content:center; align-items:center; gap:14px; margin-top:16px;";
+    tableWrap.parentNode.insertBefore(pager, tableWrap.nextSibling);
+
+    // Any change goes back to page 1 and redraws from the list we already have.
+    const change = (apply) => () => { apply(); state.page = 1; adminListRedraw[key](); };
+
+    bar.querySelectorAll("[data-tab]").forEach((tab) => {
+      tab.addEventListener("click", change(() => { state.type = tab.dataset.tab; }));
+    });
+    bar.querySelector("#admin-search").addEventListener("input",
+      change(() => { state.query = bar.querySelector("#admin-search").value.trim().toLowerCase(); }));
+    bar.querySelector("#admin-status").addEventListener("change",
+      change(() => { state.status = bar.querySelector("#admin-status").value; }));
+    bar.querySelector("#admin-order").addEventListener("change",
+      change(() => { state.order = bar.querySelector("#admin-order").value; }));
+  }
+
+  adminListRedraw[key] = redraw;
+
+  // Count each type for the tab labels.
+  const ofType = (type) => options.list.filter(
+    (entry) => String(options.getType(entry)).toUpperCase() === type
+  );
+
+  const lostCount = ofType("LOST").length;
+  const foundCount = ofType("FOUND").length;
+
+  bar.querySelectorAll("[data-tab]").forEach((tab) => {
+    const isLost = tab.dataset.tab === "LOST";
+    tab.textContent = `${isLost ? "Lost items" : "Found items"} (${isLost ? lostCount : foundCount})`;
+    tab.className = "btn " + (tab.dataset.tab === state.type ? "btn-primary" : "btn-secondary");
+  });
+
+  // Filter, sort, then cut out the current page.
+  let rows = ofType(state.type);
+
+  if (state.status !== "all") {
+    rows = rows.filter(
+      (entry) => String(options.getStatus(entry)).toLowerCase() === state.status
     );
+  }
 
-    const title = type === "LOST" ? "Lost items" : "Found items";
+  if (state.query) {
+    rows = rows.filter(
+      (entry) => options.searchText(entry).toLowerCase().includes(state.query)
+    );
+  }
 
-    const heading = `
-      <tr>
-        <td colspan="${colspan}"
-            style="background:var(--background); font-weight:700; padding:14px 16px;">
-          ${title} (${group.length})
-        </td>
-      </tr>`;
+  rows = sortByNewest(rows, options.getTime, options.getId, state.order);
 
-    const rows = group.length
-      ? group.map(makeRow).join("")
-      : `<tr><td colspan="${colspan}" class="muted">No ${title.toLowerCase()} yet.</td></tr>`;
+  const pages = Math.max(1, Math.ceil(rows.length / ADMIN_PAGE_SIZE));
+  if (state.page > pages) state.page = pages;
 
-    return heading + rows;
-  }).join("");
+  const shown = rows.slice(
+    (state.page - 1) * ADMIN_PAGE_SIZE, state.page * ADMIN_PAGE_SIZE
+  );
+
+  options.body.innerHTML = shown.length
+    ? shown.map(options.makeRow).join("")
+    : `<tr><td colspan="${options.colspan}" class="muted">
+         No ${state.type === "LOST" ? "lost" : "found"} items match.
+       </td></tr>`;
+
+  // Page buttons (hidden when everything fits on one page).
+  const pager = document.getElementById("admin-pager");
+
+  pager.innerHTML = pages > 1 ? `
+    <button type="button" class="btn btn-secondary btn-sm" data-page="prev"
+      ${state.page <= 1 ? "disabled" : ""}>Previous</button>
+    <span class="muted">Page ${state.page} of ${pages} (${rows.length} items)</span>
+    <button type="button" class="btn btn-secondary btn-sm" data-page="next"
+      ${state.page >= pages ? "disabled" : ""}>Next</button>` : "";
+
+  pager.onclick = (e) => {
+    const button = e.target.closest("button[data-page]");
+    if (!button) return;
+    state.page += button.dataset.page === "next" ? 1 : -1;
+    redraw();
+  };
 }
+
+const adminListRedraw = {};
 
 // A "Newest first / Oldest first" dropdown.
 function createSortSelect(id) {
@@ -1265,8 +1371,6 @@ async function renderAdminReportsTable() {
       return;
     }
 
-    const order = getSortOrder(body.closest(".table-wrap"), renderAdminReportsTable);
-
     const reportRow = (r) => `
       <tr>
         <td>${escapeHtml(r.itemName)}</td>
@@ -1298,10 +1402,18 @@ async function renderAdminReportsTable() {
       </tr>
     `;
 
-    body.innerHTML = groupByType(
-      reports, (r) => r.reportType, reportRow, 6,
-      (r) => r.createdAt, (r) => r.id, order
-    );
+    drawTypedList("reports", {
+      body,
+      list: reports,
+      makeRow: reportRow,
+      colspan: 6,
+      placeholder: "Search by item or student name...",
+      searchText: (r) => `${r.itemName || ""} ${r.reporterName || ""}`,
+      getType: (r) => r.reportType,
+      getStatus: (r) => r.status,
+      getTime: (r) => r.createdAt,
+      getId: (r) => r.id
+    });
 
 body.onclick = async (e) => {
     const button = e.target.closest("button[data-action]");
@@ -1493,8 +1605,6 @@ async function renderAdminItemsTable() {
 
       const items = await response.json();
 
-      const order = getSortOrder(body.closest(".table-wrap"), renderAdminItemsTable);
-
       const itemRow = (item) => {
         const status = item.status.toLowerCase();
         const type = item.reportType.toLowerCase();
@@ -1544,10 +1654,18 @@ async function renderAdminItemsTable() {
         `;
       };
 
-      body.innerHTML = groupByType(
-        items, (item) => item.reportType, itemRow, 6,
-        (item) => item.createdAt, (item) => item.id, order
-      );
+      drawTypedList("items", {
+        body,
+        list: items,
+        makeRow: itemRow,
+        colspan: 6,
+        placeholder: "Search by item name...",
+        searchText: (item) => item.itemName || "",
+        getType: (item) => item.reportType,
+        getStatus: (item) => item.status,
+        getTime: (item) => item.createdAt,
+        getId: (item) => item.id
+      });
 
       body.onclick = async (e) => {
         const button = e.target.closest("button[data-action]");
