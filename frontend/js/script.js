@@ -523,7 +523,7 @@ async function setupItemListing(fixedType) {
 
           <div class="form-actions">
     ${
-      item.status === "APPROVED" && item.reportType === "FOUND"
+      item.status === "APPROVED" && item.reportType === "FOUND" && !isAdminRole()
         ? `<a class="btn btn-primary" href="claims.html?claim=${encodeURIComponent(item.id)}">
             Claim this item
           </a>`
@@ -554,6 +554,50 @@ async function setupItemListing(fixedType) {
 
 // Shows approved found items that look like the student's own lost report.
 // The server only answers for the reporter (or an admin); others get nothing.
+// True when the saved role says this is an admin account.
+// (The server still checks the real role on every request.)
+function isAdminRole() {
+  return String(localStorage.getItem("returnoUserRole") || "").toUpperCase() === "ADMIN";
+}
+
+// Lost Items, Found Items and Item Details are shared with students. When an
+// admin opens them, show the admin menu so it still looks like an admin
+// account, and keep the admin inside the admin pages.
+function useAdminMenuOnSharedPages() {
+  const sharedPage =
+    document.getElementById("item-detail-container") ||
+    document.getElementById("item-grid");
+
+  if (!sharedPage || !isAdminRole()) return;
+
+  const brand = document.querySelector(".navbar .brand");
+  if (brand) {
+    brand.href = "admin/dashboard.html";
+    if (!brand.querySelector(".admin-tag")) {
+      brand.insertAdjacentHTML(
+        "beforeend",
+        ' <span class="muted admin-tag" style="font-weight:500; font-size:13px;">Admin</span>'
+      );
+    }
+  }
+
+  const links = document.querySelector(".navbar .nav-links");
+  if (links) {
+    links.innerHTML = `
+      <li><a href="admin/dashboard.html">Dashboard</a></li>
+      <li><a href="admin/reports.html">Reports</a></li>
+      <li><a href="admin/claims.html">Claims</a></li>
+      <li><a href="admin/items.html">Items</a></li>
+      <li><a href="admin/users.html">Users</a></li>`;
+  }
+
+  const bell = document.querySelector(".navbar .icon-btn");
+  if (bell) bell.href = "admin/notifications.html";
+
+  const profile = document.querySelector(".navbar .nav-user");
+  if (profile) profile.href = "admin/profile.html";
+}
+
 // Admin only: the full details of the student who made the report.
 // Claims are settled at the OSA office and students are contacted by
 // their registered email, so admins need these details.
@@ -1892,6 +1936,7 @@ document.addEventListener("DOMContentLoaded", () => {
     return;
   }
   setupMobileNav();
+  useAdminMenuOnSharedPages();
   setupLogout();
 
   // Student pages
