@@ -60,6 +60,16 @@ public class ClaimController {
                     .body("Please log in to submit a claim.");
         }
 
+        // Claims are for students. Admins review claims, they do not make them.
+
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
+
+        if (isAdmin) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body("Admin accounts cannot submit claims.");
+        }
+
         String itemId = request.get("itemId");
         String verificationQuestion = request.get("verificationQuestion");
         String claimReason = request.get("claimReason");
