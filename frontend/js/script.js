@@ -803,6 +803,34 @@ function sortByNewest(list, getTime, getId, order) {
   });
 }
 
+// Builds table rows with a heading row for LOST and another for FOUND,
+// so lost and found reports are never mixed in one list. Each group is
+// sorted on its own.
+function groupByType(list, getType, makeRow, colspan, getTime, getId, order) {
+  return ["LOST", "FOUND"].map((type) => {
+    const group = sortByNewest(
+      list.filter((entry) => String(getType(entry)).toUpperCase() === type),
+      getTime, getId, order
+    );
+
+    const title = type === "LOST" ? "Lost items" : "Found items";
+
+    const heading = `
+      <tr>
+        <td colspan="${colspan}"
+            style="background:var(--background); font-weight:700; padding:14px 16px;">
+          ${title} (${group.length})
+        </td>
+      </tr>`;
+
+    const rows = group.length
+      ? group.map(makeRow).join("")
+      : `<tr><td colspan="${colspan}" class="muted">No ${title.toLowerCase()} yet.</td></tr>`;
+
+    return heading + rows;
+  }).join("");
+}
+
 // A "Newest first / Oldest first" dropdown.
 function createSortSelect(id) {
   const select = document.createElement("select");
@@ -1239,9 +1267,7 @@ async function renderAdminReportsTable() {
 
     const order = getSortOrder(body.closest(".table-wrap"), renderAdminReportsTable);
 
-    body.innerHTML = sortByNewest(
-      reports, (r) => r.createdAt, (r) => r.id, order
-    ).map((r) => `
+    const reportRow = (r) => `
       <tr>
         <td>${escapeHtml(r.itemName)}</td>
         <td>
@@ -1270,7 +1296,12 @@ async function renderAdminReportsTable() {
           </button>
         </td>
       </tr>
-    `).join("");
+    `;
+
+    body.innerHTML = groupByType(
+      reports, (r) => r.reportType, reportRow, 6,
+      (r) => r.createdAt, (r) => r.id, order
+    );
 
 body.onclick = async (e) => {
     const button = e.target.closest("button[data-action]");
@@ -1464,9 +1495,7 @@ async function renderAdminItemsTable() {
 
       const order = getSortOrder(body.closest(".table-wrap"), renderAdminItemsTable);
 
-      body.innerHTML = sortByNewest(
-        items, (item) => item.createdAt, (item) => item.id, order
-      ).map((item) => {
+      const itemRow = (item) => {
         const status = item.status.toLowerCase();
         const type = item.reportType.toLowerCase();
 
@@ -1513,7 +1542,12 @@ async function renderAdminItemsTable() {
             </td>
           </tr>
         `;
-      }).join("");
+      };
+
+      body.innerHTML = groupByType(
+        items, (item) => item.reportType, itemRow, 6,
+        (item) => item.createdAt, (item) => item.id, order
+      );
 
       body.onclick = async (e) => {
         const button = e.target.closest("button[data-action]");
