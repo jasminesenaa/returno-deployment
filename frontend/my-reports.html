@@ -94,7 +94,17 @@
         throw new Error("Could not load reports.");
       }
 
-      const reports = await response.json();
+      const order = getSortOrder(
+        document.querySelector(".table-wrap"), loadMyReports
+      );
+
+      // Newest first by default; the dropdown can switch it.
+      const reports = sortByNewest(
+        await response.json(),
+        (report) => report.createdAt,
+        (report) => report.id,
+        order
+      );
 
       if (reports.length === 0) {
         reportsBody.innerHTML = `
