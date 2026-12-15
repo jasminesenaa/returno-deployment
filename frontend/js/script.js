@@ -785,6 +785,7 @@ async function renderMyClaimsTable() {
       .map(
         (c) => `
         <tr>
+          ${rowCheckbox("myclaims", c.id, String(c.status).toUpperCase() !== "APPROVED")}
           <td>${escapeHtml(c.itemName)}</td>
           <td>${formatDate(c.claimDate)}</td>
           <td>${statusBadge(c.status)}</td>
@@ -794,10 +795,59 @@ async function renderMyClaimsTable() {
                href="item-details.html?id=${c.itemId}">
               View details
             </a>
+            ${
+              String(c.status).toUpperCase() === "APPROVED"
+                ? ""
+                : `<button class="btn btn-danger btn-sm"
+                     data-delete-claim="${c.id}">
+                     ${String(c.status).toUpperCase() === "PENDING" ? "Cancel" : "Delete"}
+                   </button>`
+            }
           </td>
         </tr>`
       )
       .join("");
+
+    // Drop ticks of claims that no longer exist, then show the bulk bar.
+    const myIds = claims.filter((c) => String(c.status).toUpperCase() !== "APPROVED").map((c) => String(c.id));
+    [...bulkSet("myclaims")].forEach((id) => { if (!myIds.includes(id)) bulkSet("myclaims").delete(id); });
+
+    setupBulkDelete("myclaims", {
+      tableWrap: body.closest(".table-wrap"),
+      body,
+      noun: "claim",
+      warning: "",
+      deleteUrl: (id) => `https://returno-deployment-production.up.railway.app/api/claims/${id}`,
+      getAllIds: () => myIds,
+      afterDelete: renderMyClaimsTable
+    });
+
+    // Cancel a pending claim, or delete a rejected one.
+    body.onclick = async (e) => {
+      const button = e.target.closest("button[data-delete-claim]");
+      if (!button) return;
+
+      if (!confirm("Remove this claim from your list?")) return;
+
+      button.disabled = true;
+
+      try {
+        const result = await fetch(
+          `https://returno-deployment-production.up.railway.app/api/claims/${button.dataset.deleteClaim}`,
+          { method: "DELETE", credentials: "include" }
+        );
+
+        if (!result.ok) {
+          throw new Error(await result.text());
+        }
+
+        await renderMyClaimsTable();
+
+      } catch (error) {
+        alert("Failed to delete claim: " + error.message);
+        button.disabled = false;
+      }
+    };
 
   } catch (error) {
     console.error("Error loading claims:", error);
@@ -845,6 +895,175 @@ function sortByNewest(list, getTime, getId, order) {
     if (byTime !== 0) return direction * byTime;
     return direction * ((getId(a) || 0) - (getId(b) || 0));
   });
+}
+
+// ---- Bulk delete: tick many rows, delete them with one click ----
+
+const bulkSelections = {};   // for each list: the ids that are ticked
+const bulkContexts = {};     // for each list: what it needs to know right now
+
+function bulkSet(key) {
+  return bulkSelections[key] || (bulkSelections[key] = new Set());
+}
+
+// The checkbox cell at the start of a table row.
+function rowCheckbox(key, id, enabled = true) {
+  const checked = bulkSet(key).has(String(id)) ? "checked" : "";
+
+  return `<td style="width:40px;">
+    <input type="checkbox" class="row-check" data-id="${id}"
+      ${checked} ${enabled ? "" : "disabled"} aria-label="Select row">
+  </td>`;
+}
+
+// Refreshes the counter, the buttons and the header checkbox.
+function updateBulkBar(key) {
+  const ctx = bulkContexts[key];
+  const bar = document.getElementById(`bulk-bar-${key}`);
+  if (!ctx || !bar) return;
+
+  const selected = bulkSet(key);
+  const boxes = [...ctx.body.querySelectorAll("input.row-check:not(:disabled)")];
+
+  ctx.headerCheckbox.checked = boxes.length > 0 && boxes.every((box) => box.checked);
+  ctx.headerCheckbox.indeterminate =
+    !ctx.headerCheckbox.checked && boxes.some((box) => box.checked);
+
+  const everyId = ctx.getAllIds();
+
+  bar.querySelector("[data-bulk=count]").textContent =
+    selected.size ? `${selected.size} selected` : "Tick rows to delete several at once";
+
+  const deleteButton = bar.querySelector("[data-bulk=delete]");
+  deleteButton.disabled = selected.size === 0;
+  deleteButton.textContent = `Delete selected (${selected.size})`;
+
+  const allButton = bar.querySelector("[data-bulk=all]");
+  allButton.style.display =
+    everyId.length > 0 && selected.size < everyId.length ? "inline-block" : "none";
+  allButton.textContent = `Select all ${everyId.length}`;
+
+  bar.querySelector("[data-bulk=clear]").style.display =
+    selected.size ? "inline-block" : "none";
+}
+
+async function runBulkDelete(key) {
+  const ctx = bulkContexts[key];
+  const ids = [...bulkSet(key)];
+  if (!ctx || ids.length === 0) return;
+
+  const noun = ids.length === 1 ? ctx.noun : ctx.noun + "s";
+
+  if (!confirm(`Delete ${ids.length} selected ${noun}? ${ctx.warning || ""}This cannot be undone.`)) {
+    return;
+  }
+
+  const deleteButton = document.querySelector(`#bulk-bar-${key} [data-bulk=delete]`);
+  deleteButton.disabled = true;
+  deleteButton.textContent = "Deleting...";
+
+  let done = 0;
+  const reasons = [];
+
+  for (const id of ids) {
+    try {
+      const result = await fetch(ctx.deleteUrl(id), {
+        method: "DELETE",
+        credentials: "include"
+      });
+
+      if (result.ok) {
+        done++;
+      } else {
+        reasons.push(await result.text());
+      }
+    } catch (error) {
+      reasons.push(error.message);
+    }
+  }
+
+  bulkSet(key).clear();
+
+  alert(
+    reasons.length === 0
+      ? `Deleted ${done} ${done === 1 ? ctx.noun : ctx.noun + "s"}.`
+      : `Deleted ${done} of ${ids.length}. ${reasons.length} could not be deleted: ${reasons[0]}`
+  );
+
+  await ctx.afterDelete();
+}
+
+// Adds (once) the checkbox column header and the bar with the buttons.
+// ctx: tableWrap, body, noun, warning, deleteUrl(id), getAllIds(), afterDelete()
+function setupBulkDelete(key, ctx) {
+  const headRow = ctx.tableWrap.querySelector("thead tr");
+  if (!headRow) return;
+
+  if (!headRow.querySelector("[data-bulk-th]")) {
+    const th = document.createElement("th");
+    th.dataset.bulkTh = "1";
+    th.style.width = "40px";
+    th.innerHTML = '<input type="checkbox" aria-label="Select all on this page">';
+    headRow.insertBefore(th, headRow.firstChild);
+
+    th.querySelector("input").addEventListener("change", (e) => {
+      ctx.body.querySelectorAll("input.row-check:not(:disabled)").forEach((box) => {
+        box.checked = e.target.checked;
+        if (box.checked) bulkSet(key).add(String(box.dataset.id));
+        else bulkSet(key).delete(String(box.dataset.id));
+      });
+      updateBulkBar(key);
+    });
+  }
+
+  ctx.headerCheckbox = headRow.querySelector("[data-bulk-th] input");
+  bulkContexts[key] = ctx;       // always the newest list
+
+  if (!document.getElementById(`bulk-bar-${key}`)) {
+    const bar = document.createElement("div");
+    bar.id = `bulk-bar-${key}`;
+    bar.style.cssText =
+      "display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;";
+    bar.innerHTML = `
+      <span class="muted" data-bulk="count" style="font-size:14px;"></span>
+      <button type="button" class="btn btn-secondary btn-sm" data-bulk="all"></button>
+      <button type="button" class="btn btn-secondary btn-sm" data-bulk="clear">Clear</button>
+      <button type="button" class="btn btn-danger btn-sm" data-bulk="delete" disabled></button>`;
+    ctx.tableWrap.parentNode.insertBefore(bar, ctx.tableWrap);
+
+    bar.addEventListener("click", (e) => {
+      const button = e.target.closest("[data-bulk]");
+      if (!button) return;
+
+      const now = bulkContexts[key];
+
+      if (button.dataset.bulk === "all") {
+        now.getAllIds().forEach((id) => bulkSet(key).add(String(id)));
+        now.body.querySelectorAll("input.row-check:not(:disabled)")
+          .forEach((box) => { box.checked = bulkSet(key).has(String(box.dataset.id)); });
+        updateBulkBar(key);
+      } else if (button.dataset.bulk === "clear") {
+        bulkSet(key).clear();
+        now.body.querySelectorAll("input.row-check").forEach((box) => { box.checked = false; });
+        updateBulkBar(key);
+      } else if (button.dataset.bulk === "delete") {
+        runBulkDelete(key);
+      }
+    });
+
+    // Ticking a single row.
+    ctx.body.addEventListener("change", (e) => {
+      const box = e.target.closest("input.row-check");
+      if (!box) return;
+
+      if (box.checked) bulkSet(key).add(String(box.dataset.id));
+      else bulkSet(key).delete(String(box.dataset.id));
+
+      updateBulkBar(key);
+    });
+  }
+
+  updateBulkBar(key);
 }
 
 // ---- Admin lists: Lost / Found tabs, search, status filter, pages ----
@@ -902,7 +1121,13 @@ function drawTypedList(key, options) {
     tableWrap.parentNode.insertBefore(pager, tableWrap.nextSibling);
 
     // Any change goes back to page 1 and redraws from the list we already have.
-    const change = (apply) => () => { apply(); state.page = 1; adminListRedraw[key](); };
+    // A new tab, search or filter starts with nothing ticked.
+    const change = (apply) => () => {
+      apply();
+      state.page = 1;
+      bulkSet(key).clear();
+      adminListRedraw[key]();
+    };
 
     bar.querySelectorAll("[data-tab]").forEach((tab) => {
       tab.addEventListener("click", change(() => { state.type = tab.dataset.tab; }));
@@ -960,6 +1185,19 @@ function drawTypedList(key, options) {
     : `<tr><td colspan="${options.colspan}" class="muted">
          No ${state.type === "LOST" ? "lost" : "found"} items match.
        </td></tr>`;
+
+  // Tick boxes + "Delete selected" for this list.
+  if (options.bulk) {
+    setupBulkDelete(key, {
+      tableWrap,
+      body: options.body,
+      noun: options.bulk.noun,
+      warning: options.bulk.warning,
+      deleteUrl: options.bulk.deleteUrl,
+      getAllIds: () => rows.map(options.getId),
+      afterDelete: options.bulk.refresh
+    });
+  }
 
   // Page buttons (hidden when everything fits on one page).
   const pager = document.getElementById("admin-pager");
@@ -1417,6 +1655,7 @@ async function renderAdminReportsTable() {
 
     const reportRow = (r) => `
       <tr>
+        ${rowCheckbox("reports", r.id)}
         <td>${escapeHtml(r.itemName)}</td>
         <td>
           ${escapeHtml(r.reporterName)}
@@ -1442,6 +1681,11 @@ async function renderAdminReportsTable() {
             ${r.status !== "PENDING" ? "disabled" : ""}>
             Reject
           </button>
+
+          <button class="btn btn-danger btn-sm"
+            data-action="delete" data-id="${r.id}">
+            Delete
+          </button>
         </td>
       </tr>
     `;
@@ -1450,7 +1694,13 @@ async function renderAdminReportsTable() {
       body,
       list: reports,
       makeRow: reportRow,
-      colspan: 6,
+      colspan: 7,
+      bulk: {
+        noun: "report",
+        warning: "Their claims and photos are removed too. ",
+        deleteUrl: (id) => `https://returno-deployment-production.up.railway.app/api/items/${id}`,
+        refresh: renderAdminReportsTable
+      },
       placeholder: "Search by item or student name...",
       searchText: (r) => `${r.itemName || ""} ${r.reporterName || ""}`,
       getType: (r) => r.reportType,
@@ -1466,19 +1716,23 @@ body.onclick = async (e) => {
     const id = button.dataset.id;
     const action = button.dataset.action;
 
-    if (action !== "approve" && action !== "reject") return;
+    if (action !== "approve" && action !== "reject" && action !== "delete") return;
 
     const confirmed = confirm(
-        `Are you sure you want to ${action} this report?`
+        action === "delete"
+            ? "Delete this report permanently? This also removes its claims and photo."
+            : `Are you sure you want to ${action} this report?`
     );
 
     if (!confirmed) return;
 
     try {
         const result = await fetch(
-            `https://returno-deployment-production.up.railway.app/api/items/${id}/${action}`,
+            action === "delete"
+                ? `https://returno-deployment-production.up.railway.app/api/items/${id}`
+                : `https://returno-deployment-production.up.railway.app/api/items/${id}/${action}`,
             {
-                method: "PUT",
+                method: action === "delete" ? "DELETE" : "PUT",
                 credentials: "include"
             }
         );
@@ -1538,6 +1792,7 @@ async function renderAdminClaimsTable() {
             claims, (claim) => claim.claimDate, (claim) => claim.id, order
         ).map(claim => `
             <tr>
+                ${rowCheckbox("claims", claim.id)}
                 <td>
                     ${escapeHtml(claim.itemName || "Unknown Item")}
                     <details style="margin-top:6px;">
@@ -1577,12 +1832,33 @@ async function renderAdminClaimsTable() {
                                     Reject
                                 </button>
                             `
-                            : "No actions"
+                            : ""
                     }
+
+                    <button
+                        class="btn btn-danger btn-sm"
+                        data-action="delete"
+                        data-id="${claim.id}">
+                        Delete
+                    </button>
                 </td>
             </tr>
         `).join("");
-                body.onclick = async (e) => {
+
+        const claimIds = claims.map((claim) => String(claim.id));
+        [...bulkSet("claims")].forEach((id) => { if (!claimIds.includes(id)) bulkSet("claims").delete(id); });
+
+        setupBulkDelete("claims", {
+            tableWrap: body.closest(".table-wrap"),
+            body,
+            noun: "claim",
+            warning: "",
+            deleteUrl: (id) => `https://returno-deployment-production.up.railway.app/api/claims/${id}`,
+            getAllIds: () => claimIds,
+            afterDelete: renderAdminClaimsTable
+        });
+
+        body.onclick = async (e) => {
             const button = e.target.closest("button[data-action]");
 
             if (!button) return;
@@ -1590,10 +1866,12 @@ async function renderAdminClaimsTable() {
             const id = button.dataset.id;
             const action = button.dataset.action;
 
-            if (action !== "approve" && action !== "reject") return;
+            if (action !== "approve" && action !== "reject" && action !== "delete") return;
 
             const confirmed = confirm(
-                `Are you sure you want to ${action} this claim?`
+                action === "delete"
+                    ? "Delete this claim permanently?"
+                    : `Are you sure you want to ${action} this claim?`
             );
 
             if (!confirmed) return;
@@ -1602,9 +1880,11 @@ async function renderAdminClaimsTable() {
 
             try {
                 const result = await fetch(
-                    `https://returno-deployment-production.up.railway.app/api/claims/${id}/${action}`,
+                    action === "delete"
+                        ? `https://returno-deployment-production.up.railway.app/api/claims/${id}`
+                        : `https://returno-deployment-production.up.railway.app/api/claims/${id}/${action}`,
                     {
-                        method: "PUT",
+                        method: action === "delete" ? "DELETE" : "PUT",
                         credentials: "include"
                     }
                 );
@@ -1655,6 +1935,7 @@ async function renderAdminItemsTable() {
 
         return `
           <tr>
+            ${rowCheckbox("items", item.id)}
             <td>${escapeHtml(item.itemName)}</td>
             <td>${escapeHtml(item.category)}</td>
             <td>${typeBadge(type)}</td>
@@ -1702,7 +1983,13 @@ async function renderAdminItemsTable() {
         body,
         list: items,
         makeRow: itemRow,
-        colspan: 6,
+        colspan: 7,
+        bulk: {
+          noun: "item",
+          warning: "Their claims and photos are removed too. ",
+          deleteUrl: (id) => `https://returno-deployment-production.up.railway.app/api/items/${id}`,
+          refresh: renderAdminItemsTable
+        },
         placeholder: "Search by item name...",
         searchText: (item) => item.itemName || "",
         getType: (item) => item.reportType,

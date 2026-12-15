@@ -2,6 +2,7 @@ package com.mabini.lost_found_backend.controller;
 
 import com.mabini.lost_found_backend.entity.Item;
 import com.mabini.lost_found_backend.entity.ItemPhoto;
+import com.mabini.lost_found_backend.repository.ClaimRepository;
 import com.mabini.lost_found_backend.repository.ItemPhotoRepository;
 import com.mabini.lost_found_backend.repository.ItemRepository;
 
@@ -24,6 +25,7 @@ public class ItemPhotoController {
 
     private final ItemRepository itemRepository;
     private final ItemPhotoRepository itemPhotoRepository;
+    private final ClaimRepository claimRepository;
 
     private final Path uploadDirectory = Path.of("uploads")
             .toAbsolutePath()
@@ -31,9 +33,11 @@ public class ItemPhotoController {
 
     public ItemPhotoController(
             ItemRepository itemRepository,
-            ItemPhotoRepository itemPhotoRepository) {
+            ItemPhotoRepository itemPhotoRepository,
+            ClaimRepository claimRepository) {
         this.itemRepository = itemRepository;
         this.itemPhotoRepository = itemPhotoRepository;
+        this.claimRepository = claimRepository;
     }
 
     @GetMapping("/api/items/{id}/photo")
@@ -58,7 +62,10 @@ public class ItemPhotoController {
                 && item.getReporter().getEmail()
                         .equalsIgnoreCase(authentication.getName());
 
-        if (!isAdmin && !isApproved && !isReporter) {
+        boolean hasClaim = claimRepository.existsByItem_IdAndClaimant_Email(
+                item.getId(), authentication.getName());
+
+        if (!isAdmin && !isApproved && !isReporter && !hasClaim) {
             return ResponseEntity.notFound().build();
         }
 
