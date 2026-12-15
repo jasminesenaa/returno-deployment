@@ -192,6 +192,50 @@ public class ClaimController {
         return ResponseEntity.ok(claims);
     }
 
+    // DELETE A CLAIM
+    // An admin can delete any claim. A student can delete only their own claim,
+    // and only while it is still PENDING (cancel) or already REJECTED.
+
+    @DeleteMapping("/{id}")
+    @Transactional
+    public ResponseEntity<String> deleteClaim(
+            @PathVariable Long id,
+            Authentication authentication) {
+
+        if (authentication == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body("Please log in.");
+        }
+
+        Claim claim = claimRepository.findById(id).orElse(null);
+
+        if (claim == null) {
+            return ResponseEntity.notFound().build();
+        }
+
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
+
+        boolean isOwner = claim.getClaimant() != null
+                && claim.getClaimant().getEmail() != null
+                && claim.getClaimant().getEmail()
+                        .equalsIgnoreCase(authentication.getName());
+
+        if (!isAdmin && !isOwner) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body("You cannot delete this claim.");
+        }
+
+        if (!isAdmin && "APPROVED".equalsIgnoreCase(claim.getStatus())) {
+            return ResponseEntity.badRequest()
+                    .body("An approved claim cannot be deleted.");
+        }
+
+        claimRepository.delete(claim);
+
+        return ResponseEntity.ok("Claim deleted.");
+    }
+
     // RETRIEVE ALL CLAIMS FOR ADMIN
 
     @PreAuthorize("hasRole('ADMIN')")

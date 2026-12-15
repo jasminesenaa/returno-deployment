@@ -193,7 +193,31 @@
           actionCell
         );
 
+        row.insertAdjacentHTML(
+          "afterbegin",
+          rowCheckbox("myreports", report.id, status === "PENDING" || status === "REJECTED")
+        );
+
         reportsBody.appendChild(row);
+      });
+
+      // Tick boxes + "Delete selected".
+      const deletableIds = reports
+        .filter((r) => ["PENDING", "REJECTED"].includes(String(r.status || "").toUpperCase()))
+        .map((r) => String(r.id));
+
+      [...bulkSet("myreports")].forEach((id) => {
+        if (!deletableIds.includes(id)) bulkSet("myreports").delete(id);
+      });
+
+      setupBulkDelete("myreports", {
+        tableWrap: document.querySelector(".table-wrap"),
+        body: reportsBody,
+        noun: "report",
+        warning: "",
+        deleteUrl: (id) => "https://returno-deployment-production.up.railway.app/api/items/" + encodeURIComponent(id),
+        getAllIds: () => deletableIds,
+        afterDelete: loadMyReports
       });
 
     } catch (error) {

@@ -275,7 +275,14 @@ public class ItemController {
                 && item.getReporter().getEmail()
                         .equalsIgnoreCase(authentication.getName());
 
-        return isAdmin || isApproved || isReporter;
+        if (isAdmin || isApproved || isReporter) {
+            return true;
+        }
+
+        // A student who made a claim on the item can still open it, even after
+        // the item is claimed or returned and is no longer public.
+        return claimRepository.existsByItem_IdAndClaimant_Email(
+                item.getId(), authentication.getName());
     }
 
     // GET VISIBLE ITEMS
